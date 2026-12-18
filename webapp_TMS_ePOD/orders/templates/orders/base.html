@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer-when-downgrade">
+<title>{% block title %}TMS{% endblock %} — Dispatch Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #EEF1F5;
+    --surface: #FFFFFF;
+    --ink: #1B2430;
+    --ink-soft: #5B6472;
+    --line: #DCE1E8;
+    --amber: #F5A623;
+    --amber-deep: #C77F0E;
+    --steel: #151514;
+    --success: #1F9D55;
+    --success-bg: #E7F7EE;
+    --danger: #D64545;
+    --danger-bg: #FCEAEA;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(1200px 600px at 50% -10%, #F7F9FB 0%, var(--bg) 55%);
+    font-family: 'Inter', sans-serif;
+    color: var(--ink);
+  }
+  a { color: inherit; text-decoration: none; }
+
+  /* Topnav gộp chung trên 1 hàng cho toàn bộ hệ thống */
+  .topnav {
+    background: var(--ink);
+    padding: 12px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .topnav .nav-left {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+  .topnav .brand {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    color: #fff;
+    font-size: 16px;
+    letter-spacing: 0.02em;
+  }
+  .topnav .brand span { color: var(--amber); }
+
+  /* Cụm link menu điều hướng */
+  .topnav .main-links {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .topnav .main-links a {
+    color: #B9C1CC;
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: color 0.15s ease;
+  }
+  .topnav .main-links a:hover,
+  .topnav .main-links a.active { color: #fff; }
+
+  /* Thao tác tài khoản góc phải */
+  .topnav .user-actions {
+    margin-right: 15px;
+    margin-left: auto;
+  }
+
+  /* Style nút bấm trên Navbar */
+  .btn-nav-action {
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+  }
+  .btn-nav-pwd {
+    background: #F5A623;
+    color: #E2E8F0;
+    border: 1px solid #3B4A6B;
+  }
+  .btn-nav-pwd:hover { background: #C77F0E; color: #FFF; }
+  .btn-nav-logout {
+    background: rgba(214, 69, 69, 0.15);
+    color: #FF8080;
+    border: 1px solid rgba(214, 69, 69, 0.3);
+  }
+  .btn-nav-logout:hover { background: var(--danger); color: #FFF; }
+
+  .field-label {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--ink-soft);
+    display: block; margin-bottom: 8px;
+  }
+
+  .status-badge {
+    display: inline-block; padding: 3px 10px; border-radius: 20px;
+    font-size: 12px; font-weight: 600;
+  }
+  .status-available { background: #FEF08A; color: #09090a; }
+  .status-confirmed { background: #FEF08A; color: #09090a; }
+  .status-waiting { background: #FEF08A; color: #09090a; }
+  .status-picking { background: #FEF08A; color: #09090a; }
+  .status-at_OEM { background: #FEF08A; color: #09090a; }
+  .status-wait_for_picking { background: #FEF08A; color: #09090a; }
+  .status-leaving_OEM { background: #FEF08A; color: #09090a; }
+  .status-in_transit { background: #FEF08A; color: #09090a; }
+  .status-arrived {background: #FEF08A; color: #09090a; }
+  .status-delivered {background: #FEF08A; color: #09090a; }
+  .status-completed {background: #FEF08A; color: #09090a; }
+  .status-exception { background: #FEF08A; color: #991b1b; }
+  .status-cancelled { background: #FEF08A; color: #09090a; }
+/* Định dạng nút bấm */
+    .hamburger-btn {
+        background: none;
+        border: none;
+        padding: 8px;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        width: 32px;
+        height: 24px;
+        position: relative;
+    }
+
+    .hamburger-btn .bar {
+        display: block;
+        width: 100%;
+        height: 2px;
+        background-color: #555555;
+        border-radius: 1px;
+        transition: all 0.3s ease; /* Tạo hiệu ứng mượt khi xoay */
+    }
+
+    /* --- HIỆU ỨNG XOAY BIẾN THÀNH DẤU X KHI ẤN --- */
+    .hamburger-btn.active .bar:nth-child(1) {
+        transform: translateY(8px) rotate(45deg);
+    }
+    .hamburger-btn.active .bar:nth-child(2) {
+        opacity: 0; /* Ẩn thanh giữa */
+    }
+    .hamburger-btn.active .bar:nth-child(3) {
+        transform: translateY(-8px) rotate(-45deg);
+    }
+
+    /* Định dạng bảng Menu xuất hiện khi bấm */
+    .mobile-menu {
+        position: absolute ;
+        top : 48px; /* Cách mép trên màn hình */
+        right: -250px; /* Mặc định giấu menu sang bên phải */
+        width: 250px;
+        height: 100vh;
+        background-color: #ffffff;
+        box-shadow: -2px 0 5px rgba(0,0,0,0.1);
+        display: flex;
+        flex-direction: column;
+        padding: 20px;
+        transition: right 0.3s ease; /* Hiệu ứng trượt menu mượt mà */
+        gap: 10px;
+        text-align: center
+    }
+
+    /* Khi Menu được kích hoạt hiển thị */
+    .mobile-menu.show {
+        right: 0; /* Đẩy menu trượt vào trong màn hình */
+    }
+
+    .mobile-menu a {
+        text-decoration: none;
+        color: #333;
+        padding: 15px 0;
+        border-bottom: 1px solid #eee;
+        font-family: sans-serif;
+    }
+</style>
+{% block extra_style %}{% endblock %}
+</head>
+<body>
+
+<!-- TOPNAV ĐỒNG NHẤT -->
+<nav class="topnav">
+    <div class="nav-left">
+        <a href="{% url 'manager_order_list' %}" class="brand">
+            TMS <span>DISPATCH CONSOLE</span>
+        </a>
+    </div>
+    <div class="user-actions">
+        {% if user.is_authenticated %}
+            <span style="color: #94A3B8; font-size: 13px; margin-right: 1px;">
+                {{ user.username }}
+            </span>
+    </div>
+    <div class="navigation-container">
+    <!-- Nút ba thanh ngang -->
+    <button class="hamburger-btn" id="menuBtn">
+        <span class="bar"></span>
+        <span class="bar"></span>
+        <span class="bar"></span>
+    </button>
+
+    <!-- Danh sách Menu (Mặc định sẽ ẩn đi) -->
+    <div class="mobile-menu" id="sideMenu">
+        <a href="{% url 'manager_trip_list' %}" class="btn-nav-action btn-nav-pwd">Bảng theo dõi vận chuyển</a>
+        <a href="{% url 'manager_order_list' %}" class="btn-nav-action  btn-nav-pwd ">Bảng theo dõi đơn hàng</a>
+        <a href="{% url 'change_password' %}" class="btn-nav-action btn-nav-pwd">Đổi mật khẩu</a>
+        <a href="{% url 'logout' %}" class="btn-nav-action btn-nav-logout">Đăng xuất</a>
+    </div>
+    {% endif %}
+</div>
+</nav>
+{% block body %}{% endblock %}
+</body>
+</html>

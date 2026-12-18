@@ -1,0 +1,222 @@
+{% extends 'orders/base.html' %}
+{% block title %}Đăng Ký Tài Khoản{% endblock %}
+
+{% block extra_style %}
+<style>
+  .register-wrap { max-width: 480px; margin: 40px auto; padding: 28px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0,0,0,0.04); }
+  .register-title { font-family: 'Oswald', sans-serif; text-align: center; margin-bottom: 20px; font-size: 22px; font-weight: 600; }
+  
+  .msg-alert { padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; text-align: center; }
+  .msg-error { background: var(--danger-bg); color: #A83232; }
+  .msg-success { background: var(--success-bg); color: var(--success); }
+
+  .form-group { margin-bottom: 14px; }
+  .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+  
+  .form-group input[type="text"],
+  .form-group input[type="tel"],
+  .form-group input[type="password"],
+  .form-group input[type="date"],
+  .form-group select,
+  .form-group textarea {
+    width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 6px; 
+    background: #ffffff; font-family: 'Inter', sans-serif; font-size: 14px; color: var(--ink);
+    box-sizing: border-box; transition: border-color 0.2s;
+  }
+  .form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: var(--steel); }
+  
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  /* --- KHỐI UPLOAD ẢNH BẰNG ĐƯỜNG NET ĐỨT CÓ PREVIEW --- */
+  .upload-container { margin-bottom: 14px; }
+  .upload-box { 
+    border: 2px dashed #cbd5e1; border-radius: 8px; background-color: #ffffff; 
+    display: flex; align-items: center; justify-content: center; overflow: hidden; 
+    position: relative; cursor: pointer; transition: border-color 0.2s;
+  }
+  .upload-box:hover { border-color: var(--steel); }
+  
+  .upload-placeholder { text-align: center; color: #64748b; }
+  .upload-placeholder span { display: block; }
+  
+  .preview-img { display: none; width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; }
+
+  /* Tỷ lệ khung hình riêng cho từng loại ảnh */
+  .box-avatar { width: 120px; height: 120px; margin: 0 auto; border-radius: 50%; } /* Ảnh thẻ hình tròn hoặc vuông tùy ý */
+  .box-cccd { width: 100%; aspect-ratio: 85.6 / 53.98; margin-top: 6px; } /* Đúng tỷ lệ thẻ CCCD nhựa */
+
+  /* Nút bấm Submit */
+  .btn-submit {
+    width: 100%; padding: 12px; background: var(--amber); border: none; font-weight: bold; 
+    border-radius: 6px; cursor: pointer; margin-top: 10px; font-size: 14px; letter-spacing: 0.02em;
+    box-shadow: 0 3px 0 var(--amber-deep); transition: transform 0.1s;
+  }
+  .btn-submit:active { transform: translateY(3px); box-shadow: 0 0 0 transparent; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="register-wrap">
+  <h2 class="register-title">ĐĂNG KÝ TÀI KHOẢN MỚI</h2>
+
+  {% if messages %}
+    {% for message in messages %}
+      <div class="msg-alert {% if message.tags == 'error' %}msg-error{% else %}msg-success{% endif %}">
+        {{ message }}
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data" id="registerForm">
+    {% csrf_token %}
+    
+    <!-- 1. VAI TRÒ -->
+    <div class="form-group">
+      <label>Vai trò tài khoản</label>
+      <select name="role" id="roleSelect">
+        <option value="DRIVER" selected>Tài Xế (Driver)</option>
+        <option value="DISPATCHER">Điều Phối Viên (Dispatcher)</option>
+      </select>
+    </div>
+
+    <!-- 2. SỐ ĐIỆN THOẠI -->
+    <div class="form-group">
+      <label>Số điện thoại đăng ký</label>
+      <input type="tel" name="username" placeholder="VD: 0912345678" pattern="[0-9]{10,11}" title="Vui lòng nhập số điện thoại hợp lệ (10-11 chữ số)" required>
+    </div>
+
+    <!-- 3. MẬT KHẨU -->
+    <div class="form-group">
+      <label>Mật khẩu</label>
+      <input type="password" name="password" placeholder="Nhập mật khẩu" required>
+    </div>
+
+    <!-- 4. XÁC NHẬN MẬT KHẨU -->
+    <div class="form-group">
+      <label>Xác nhận mật khẩu</label>
+      <input type="password" name="password_confirm" placeholder="Nhập lại mật khẩu" required>
+    </div>
+    
+    <div id="driverExtraBlock">
+      <div class="form-group">
+        <label>Họ và tên</label>
+        <input type="text" name="full_name" class="driver-required" placeholder="VD: Nguyễn Văn A" required>
+      </div>
+
+      <div class="grid-2 form-group">
+        <div>
+          <label>Ngày sinh</label>
+          <input type="date" name="dob" class="driver-required" required>
+        </div>
+        <div>
+          <label>Giới tính</label>
+          <select name="gender" class="driver-required" required>
+            <option value="NAM">Nam</option>
+            <option value="NU">Nữ</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Số CCCD / CMND</label>
+        <input type="text" name="id_card_number" class="driver-required" placeholder="Nhập 12 số CCCD" required>
+      </div>
+
+      <div class="form-group">
+        <label>Địa chỉ thường trú</label>
+        <textarea name="address" rows="2" placeholder="Số nhà, đường, quận/huyện..."></textarea>
+      </div>
+
+      <!-- Ảnh Thẻ -->
+      <div class="upload-container">
+        <label>Ảnh thẻ
+          <input type="file" name="avatar_image" class="driver-required" accept="image/*" onchange="previewImage(this, 'avatar')" style="display: none;" required>
+          <div class="upload-box box-avatar">
+            <div id="avatar_placeholder" class="upload-placeholder">
+              <span style="font-size: 24px;">📷</span>
+              <span style="font-size: 11px;">Chọn ảnh</span>
+            </div>
+            <img id="avatar_preview" class="preview-img" alt="Avatar Preview">
+          </div>
+        </label>
+      </div>
+
+      <!-- Ảnh CCCD Mặt Trước -->
+      <div class="upload-container">
+        <label>Ảnh CCCD mặt trước
+          <input type="file" name="id_card_front_image" class="driver-required" accept="image/*" onchange="previewImage(this, 'id_card_front')" style="display: none;" required>
+          <div class="upload-box box-cccd">
+            <div id="id_card_front_placeholder" class="upload-placeholder">
+              <span style="font-size: 24px;">📷</span>
+              <span style="font-size: 11px;">Chọn ảnh mặt trước</span>
+            </div>
+            <img id="id_card_front_preview" class="preview-img" alt="CCCD Front Preview">
+          </div>
+        </label>
+      </div>
+
+      <!-- Ảnh CCCD Mặt Sau -->
+      <div class="upload-container">
+        <label>Ảnh CCCD mặt sau
+          <input type="file" name="id_card_back_image" class="driver-required" accept="image/*" onchange="previewImage(this, 'id_card_back')" style="display: none;" required>
+          <div class="upload-box box-cccd">
+            <div id="id_card_back_placeholder" class="upload-placeholder">
+              <span style="font-size: 24px;">📷</span>
+              <span style="font-size: 11px;">Chọn ảnh mặt sau</span>
+            </div>
+            <img id="id_card_back_preview" class="preview-img" alt="CCCD Back Preview">
+          </div>
+        </label>
+      </div>
+    </div> 
+
+    <button type="submit" class="btn-submit">ĐĂNG KÝ NGAY</button>
+  </form>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var roleSelect = document.getElementById("roleSelect");
+  var driverBlock = document.getElementById("driverExtraBlock");
+  var driverInputs = document.querySelectorAll(".driver-required");
+
+  function toggleFields() {
+    if (roleSelect.value === "DRIVER") {
+      driverBlock.style.display = "block";
+      // Bật thuộc tính required bắt buộc nhập khi chọn Driver
+      driverInputs.forEach(function (input) {
+        input.required = true;
+      });
+    } else {
+      driverBlock.style.display = "none";
+      // Tắt thuộc tính required để không lỗi chặn form khi chọn Dispatcher
+      driverInputs.forEach(function (input) {
+        input.required = false;
+      });
+    }
+  }
+
+  roleSelect.addEventListener("change", toggleFields);
+  toggleFields(); // Chạy kiểm tra ngay khi load trang
+});
+
+// Hàm JavaScript đa năng để xử lý Preview ảnh khi upload
+function previewImage(input, type) {
+  var file = input.files[0];
+  if (file) {
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      var previewImg = document.getElementById(type + '_preview');
+      var placeholder = document.getElementById(type + '_placeholder');
+      
+      if(previewImg && placeholder) {
+        previewImg.src = e.target.result;
+        previewImg.style.display = "block";
+        placeholder.style.display = "none";
+      }
+    }
+    reader.readAsDataURL(file);
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,285 @@
+{% extends 'orders/base.html' %}
+{% block title %}Chi tiết đơn hàng{% endblock %}
+
+{% block extra_style %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<style>
+  .wrap { max-width: 440px; margin: 0 auto; padding: 24px 16px 60px; }
+  .back-link { display: inline-block; color: var(--steel); font-size: 13px; font-weight: 600; margin-bottom: 16px; }
+
+  .ticket { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .ticket-code { font-family: 'IBM Plex Mono', monospace; font-size: 22px; font-weight: 600; margin: 0 0 6px 0; }
+  .badge-row { margin-bottom: 20px; }
+
+  .route-strip { margin: 22px 0; }
+  .route-track { display: flex; align-items: center; }
+  .route-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line); border: 2px solid var(--line); flex-shrink: 0; }
+  .route-dot.done { background: var(--ink); border-color: var(--ink); }
+  .route-dot.current { background: var(--amber); border-color: var(--amber); width: 15px; height: 15px; box-shadow: 0 0 0 4px rgba(245,166,35,0.22); }
+  .route-seg { flex: 1; height: 2px; background: var(--line); }
+  .route-seg.done { background: var(--ink); }
+  .route-labels { display: flex; justify-content: space-between; margin-top: 8px; }
+  .route-labels span { font-size: 10px; font-weight: 600; color: var(--ink-soft); text-align: center; flex: 1; }
+  .route-labels span.active-label { color: var(--ink); }
+
+  /* CSS cho khối thông báo ngoại lệ */
+  .alert-box {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: center;
+  }
+  .alert-exception { background: #FFFBEB; color: #B45309; border: 1px solid #FCD34D; }
+  .alert-cancelled { background: #FEF2F2; color: #B91C1C; border: 1px solid #FEFCE8; }
+
+  /* CSS bổ sung cho khối duyệt Claim của người điều phối */
+  .claim-box {
+    background: #ffea98;
+    border: 1.5px dashed #2e2c28;
+    border-radius: 10px;
+    padding: 14px;
+    margin: 18px 0;
+  }
+  .claim-title { font-weight: 700; color: #080808; font-size: 13px; margin-bottom: 6px; }
+  .claim-info { font-size: 12.5px; color: #060606; line-height: 1.6; }
+  .claim-info p { margin: 2px 0; }
+  .btn-claim {
+    display: block;
+    width: 100%;
+    background: #f3a915;
+    color: #0a0909;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 10px 0;
+    border-radius: 8px;
+    border: none;
+    margin-top: 12px;
+    cursor: pointer;
+    text-align: center;
+    transition: background 0.15s ease;
+  }
+  .btn-claim:hover { background: #f1780e; }
+
+  .stub-divider { border: none; border-top: 1.5px dashed var(--line); margin: 20px 0; }
+  .data-block { margin-bottom: 16px; }
+  .data-block:last-child { margin-bottom: 0; }
+  .field-label { margin-bottom: 4px; }
+  .data-value { font-size: 15px; font-weight: 500; margin: 0; }
+  .data-value.muted { color: var(--ink-soft); font-weight: 400; }
+
+  .readonly-note {
+    margin-top: 18px; padding: 12px 14px; background: #FEFCE8; border: 1px dashed var(--line);
+    border-radius: 8px; font-size: 12.5px; color: var(--ink-soft); text-align: center;
+  }
+  .not-found { text-align: center; padding: 60px 20px; color: var(--ink-soft); }
+  /* ---------- Bản đồ OSM ---------- */
+  .map-card {
+    margin-top: 16px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .map-card-header {
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    font-size: 12px; font-weight: 600; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  #routeMap { height: 260px; width: 100%; background: #E8EBEF; }
+  .map-empty-note {
+    padding: 20px 16px; text-align: center; font-size: 12.5px; color: var(--ink-soft);
+  }
+  .map-legend { display: flex; gap: 16px; padding: 10px 16px; font-size: 11.5px; color: var(--ink-soft); }
+  .map-legend span { display: flex; align-items: center; gap: 5px; }
+  .dot-pickup { width: 8px; height: 8px; border-radius: 50%; background: var(--steel); display: inline-block; }
+  .dot-delivery { width: 8px; height: 8px; border-radius: 50%; background: var(--amber-deep); display: inline-block; }
+</style>
+{% endblock %}  
+
+{% block body %}
+<div class="wrap">
+  <a href="{% url 'manager_order_list' %}" class="back-link">‹ Quay lại danh sách</a>
+
+  {% if not_found %}
+    <div class="ticket not-found">
+      Không tìm thấy đơn hàng có mã <strong>#{{ order_code }}</strong>.
+    </div>
+  {% else %}
+    <div class="ticket">
+      <p class="ticket-code">#{{ order.order_code }}</p>
+      <div class="badge-row">
+        <span class="status-badge status-{{ order.status }}">{{ order.get_status_display }}</span>
+      </div>
+
+      <div class="route-strip">
+        <div class="route-track">
+          {% for value, label in stages %}
+            {% if value != 'exception' and value != 'cancelled' %}
+              <div class="route-dot {% if forloop.counter0 < current_index %}done{% elif forloop.counter0 == current_index or order.status == 'completed' and forloop.last %}current active-dot{% endif %}"></div>
+              {# Chỉ vẽ thanh nối nếu chưa đến bước "completed" (Hoàn tất đơn hàng) #}
+              {% if value != 'completed' %}
+                <div class="route-seg {% if forloop.counter0 < current_index %}done{% endif %}"></div>
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+        </div>
+        
+        <div class="route-labels">
+          {% for value, label in stages %}
+            {% if value != 'exception' and value != 'cancelled' %}
+              <span class="{% if forloop.counter0 <= current_index or order.status == 'completed' and forloop.last %}active-label{% endif %}">{{ label }}</span>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+
+      {% if order.status == 'exception' %}
+<div class="alert-card alert-danger alert-box alert-exception">
+    <div class="alert-content">
+        <div class="alert-title flex items-center justify-between flex-wrap gap-2">
+            <span>⚠️ Đơn hàng đang gặp sự cố vận chuyển</span>
+            {% if order.exception_at %}
+                <div class="text-xs font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                     {{ order.exception_at|date:"d/m/Y H:i" }}
+                </div>
+            {% endif %}
+        </div>
+        <div class="alert-detail mt-1">Lý do: <strong>{{ last_checkin.delay_reason }}</strong></div>
+    </div>
+</div>
+{% elif order.status == 'cancelled' %}
+<div class="alert-box alert-cancelled">
+    ❌ Đơn hàng này đã bị hủy.
+</div>
+{% endif %}
+
+      <hr class="stub-divider">
+
+        <div style="background: #FEFCE8; min-height: 70vh; padding: 16px; font-family: sans-serif; font-size: 13px;">
+    <div style="max-width: 750px; margin: 0 auto;">
+        <!-- 1. Giao nhận -->
+        <div style="background: white; padding: 16px; border-radius: 8px; border: 1px solid #d1d5db; margin-bottom: 12px;">
+            <div style="font-weight: bold; color: #09090a; margin-bottom: 8px; font-size: 11px; text-transform: uppercase;">Thông tin giao nhận</div>
+            <table style="width: 100%; border-collapse: collapse;">
+                <tr><td style="color: #09090a; padding: 3px 0; width: 50%;">Người nhận:</td><td style="font-normal: right; text-align: right;width: 50%;">{{ order.receiver_name|default:'--' }} ({{ order.receiver_phone|default:'--' }})</td></tr>
+                <tr><td style="color: #09090a; padding: 3px 0;">Địa chỉ lấy:</td><td style="text-align: right;">{{ order.pickup_address|default:'--' }}</td></tr>
+                <tr><td style="color: #09090a; padding: 3px 0;">Địa chỉ giao:</td><td style="text-align: right;">{{ order.delivery_address|default:'--' }}</td></tr>
+                <tr><td style="color: #09090a; padding: 3px 0;">Thời gian cần lấy:</td><td style="text-align: right;">{{ order.pickup_time|default:'--' }}</td></tr>
+                <tr><td style="color: #09090a; padding: 3px 0;">Thời gian cần giao:</td><td style="text-align: right;">{{ order.delivery_time|default:'--' }}</td></tr>
+                <tr><td style="color: #09090a; padding: 3px 0; border-top: 1px solid #f3f4f6;">Người gửi:</td><td style="font-normal: 600; text-align: right; border-top: 1px solid #f3f4f6;">{{ order.sender_name|default:'--' }}</td></tr>
+            </table>
+        </div>
+
+        <!-- 2. Hàng hóa -->
+        <div style="background: white; padding: 16px; border-radius: 8px; border: 1px solid #d1d5db; margin-bottom: 12px;">
+            <div style="font-weight:bold ; color: #09090a; margin-bottom: 8px; font-size: 11px; text-transform: uppercase;">Thông số hàng hóa</div>
+            <div style="display: flex; gap: 10px;">
+                <div style="flex: 1; background: #FEFCE8; padding: 8px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb;">
+            <span style="color: #09090a; font-size: 11px; font-weight: 400;">
+                Kích thước:
+            </span>
+            <span style="font-size: 11px; font-weight: 500; color: #09090a;">
+                {{ order.dimensions|default:'--' }}
+            </span>
+        </div>
+
+        <div style="flex: 1; background: #FEFCE8; padding: 8px; border-radius: 6px; text-align: center; border: 1px solid #e5e7eb;">
+            <span style="color: #09090a; font-size: 11px; font-weight: 400;">
+                Trọng lượng:
+            </span>
+            <span style="font-size: 11px; font-weight: 500; color: #09090a;">
+                {{ order.weight|default:'--' }} kg
+            </span>
+        </div>
+
+    </div>
+</div>
+
+        <!-- 3. Vận chuyển & Tài xế 
+        <div style="background: white; padding: 16px; border-radius: 8px; border: 1px solid #d1d5db;">
+          <div style="font-weight: bold; color: #09090a; margin-bottom: 8px; font-size: 11px; text-transform: uppercase;">Vận chuyển & Tài xế</div>
+          <p><strong>Tài xế thực hiện:</strong> {% if order.trip %}{{ order.trip.driver_name }}{% else %}Trống{% endif %}</p>
+          <p><strong>Số điện thoại:</strong> {% if order.trip %}{{ order.trip.phone_number }}{% else %}Trống{% endif %}</p>
+          <p><strong>Biển số xe:</strong> {% if order.trip %}{{ order.trip.lisence_plate }}{% else %}Trống{% endif %}</p>
+        </div>
+
+          <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 12px;">
+    <!-- Ảnh lô hàng 
+    <div style="background: #FEFCE8; padding: 12px; border-radius: 6px; border: 1px solid #e5e7eb;">
+        <span style="color: #09090a; font-size: 12px; font-weight: bold;">Ảnh lô hàng:</span><br>
+        {% if last_checkin.cargo_image %}
+            <a href="{{ last_checkin.cargo_image.url }}" target="_blank">
+                <img src="{{ last_checkin.cargo_image.url }}" style="width: 100px; height: 100px; object-fit: cover; border-radius: 4px; margin-top: 6px;">
+            </a>
+        {% else %} <i>Trống</i> {% endif %}
+    </div>
+</div>
+        </div>
+-->
+    </div>
+</div>
+
+    <!-- ================= BẢN ĐỒ OSM ================= -->
+    <div class="map-card">
+      <div class="map-card-header">Vị trí gửi &amp; giao hàng</div>
+
+      {% if order.pickup_latitude and order.pickup_longitude and order.delivery_latitude and order.delivery_longitude %}
+        <div id="routeMap"></div>
+        <div class="map-legend">
+          <span><i class="dot-pickup"></i> Điểm gửi</span>
+          <span><i class="dot-delivery"></i> Điểm giao</span>
+        </div>
+      {% else %}
+        <div class="map-empty-note">
+          Chưa xác định được tọa độ cho đơn hàng này (địa chỉ có thể chưa tra được vị trí lúc tạo đơn).
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+  <div>
+
+</div>
+
+{{route|json_script:"route-data"}}
+
+{% if order.pickup_latitude and order.pickup_longitude and order.delivery_latitude and order.delivery_longitude %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+  // Tọa độ được đẩy từ Django (server) sang JavaScript (trình duyệt) qua template
+  const pickupLat = parseFloat("{{ order.pickup_latitude }}");
+  const pickupLng = parseFloat("{{ order.pickup_longitude }}");
+  const deliveryLat = parseFloat("{{ order.delivery_latitude }}");
+  const deliveryLng = parseFloat("{{ order.delivery_longitude }}");
+  const route = JSON.parse(document.getElementById('route-data').textContent);
+
+  const map = L.map('routeMap').setView([pickupLat, pickupLng], 13);
+
+  // Nền bản đồ lấy từ OpenStreetMap (miễn phí, không cần API key)
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 18,
+    referrerPolicy: 'no-referrer-when-downgrade'
+  }).addTo(map);
+  const pickupIcon = L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:50%;background:#3E6B89;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.4);"></div>' });
+  const deliveryIcon = L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:50%;background:#C77F0E;border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.4);"></div>' });
+
+  const pickupMarker = L.marker([pickupLat, pickupLng], { icon: pickupIcon }).addTo(map).bindPopup("Điểm lấy hàng: {{ order.pickup_name|escapejs }}");
+  const deliveryMarker = L.marker([deliveryLat, deliveryLng], { icon: deliveryIcon }).addTo(map).bindPopup("Điểm giao hàng: {{ order.delivery_name|escapejs }}");
+  L.polyline(route, {color: '#E53E3E', weight: 3, opacity: 0.8}).addTo(map);
+
+  // Ép vẽ lại khung tránh bị màu xám
+  setTimeout(function() {
+    map.invalidateSize();
+  }, 200);
+</script>
+{% endif %}   <!-- Đóng thẻ if của phần Script Map -->
+<script>
+    const menuBtn = document.getElementById('menuBtn');
+    const sideMenu = document.getElementById('sideMenu');
+
+    // Lắng nghe sự kiện khi người dùng ấn vào nút
+    menuBtn.addEventListener('click', () => {
+        menuBtn.classList.toggle('active');  // Bật/tắt hiệu ứng dấu X cho nút
+        sideMenu.classList.toggle('show');  // Bật/tắt hiển thị bảng Menu
+    });
+</script>
+{% endblock %}

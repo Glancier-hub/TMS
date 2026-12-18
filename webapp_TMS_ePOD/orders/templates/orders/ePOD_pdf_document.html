@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    @font-face {
+      font-family: "BeVietnamPro";
+      src: url("{{ font_regular }}");
+    }
+    @font-face {
+      font-family: "BeVietnamPro";
+      src: url("{{ font_bold }}");
+      font-weight: bold;
+    }
+
+    body, table, td, p, span, div {
+      font-family: "BeVietnamPro", sans-serif;
+      font-size: 12px;
+      color: #222;
+    }
+    h2, h4, th, strong, b {
+      font-family: "BeVietnamPro", sans-serif;
+      font-weight: bold;
+    }
+    h2 { text-align: center; margin-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #444; padding: 6px; text-align: left; vertical-align: middle; }
+    th { background-color: #f2f2f2; }
+    .sig-box { margin-top: 25px; text-align: right; padding-right: 30px; }
+  </style>
+</head>
+<body>
+  <h2>BIÊN BẢN BÀN GIAO HÀNG HÓA ĐIỆN TỬ (ePOD)</h2>
+  <p style="text-align: center;"><strong>Kho nhận hàng:</strong> {{ delivery_stop.name }} (Kho số {{ delivery_stop.sequence }})</p>
+  <hr>
+  <p>
+    <strong>Mã chuyến:</strong> {{ trip.trip_code }} &nbsp;|&nbsp;
+    <strong>Tài xế:</strong> {{ checkin.driver_name }} &nbsp;|&nbsp;
+    <strong>Biển số:</strong> {{ checkin.license_plate }} &nbsp;|&nbsp;
+    <strong>Mã Seal:</strong> {{ trip.seal_number|default:"-" }}
+  </p>
+
+  <h4>1. Hình ảnh xác thực tại các điểm lấy hàng:</h4>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 12%;">Điểm lấy</th>
+        <th style="width: 33%;">Địa điểm</th>
+        <th style="width: 20%;">Mã Seal</th>
+        <th style="width: 35%;">Hình ảnh lô hàng</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for stop in pickup_stops %}
+      <tr>
+        <td>Điểm {{ stop.sequence }}</td>
+        <td>{{ stop.name }}</td>
+        <td>{{ stop.seal_number|default:trip.seal_number|default:"-" }}</td>
+        <td>
+          {% if stop.cargo_image %}
+            <img src="{{ stop.cargo_image.path }}" width="190">
+          {% else %}
+            Không có ảnh
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h4>2. Đơn hàng bàn giao tại {{ delivery_stop.name }}:</h4>
+  <table>
+    <thead>
+      <tr>
+        <th>Mã đơn</th>
+        <th>Loại hàng</th>
+        <th>Số pallet</th>
+        <th>Trọng lượng (kg)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for order in delivery_stop.orders.all %}
+      <tr>
+        <td>{{ order.order_code }}</td>
+        <td>{{ order.product_name|default:"-" }}</td>
+        <td>{{ order.pallet_qlt|default:"-" }}</td>
+        <td>{{ order.weight|default:"-" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="sig-box">
+    <p><strong>ĐIỀU PHỐI KÝ XÁC NHẬN</strong></p>
+    {% if delivery_stop.coordinator_signature %}
+      <img src="{{ delivery_stop.coordinator_signature.path }}" width="170">
+    {% endif %}
+    <p>Họ tên: <strong>{{ delivery_stop.coordinator_name }}</strong></p>
+    <p>Thời gian ký: {{ delivery_stop.coordinator_signed_at|date:"d/m/Y H:i:s" }}</p>
+  </div>
+</body>
+</html>

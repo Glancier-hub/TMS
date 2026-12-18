@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer-when-downgrade">
+    <title>Chi tiết & Cập nhật đơn hàng #{{ order.order_code }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+</head>
+{% block extra_style %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<style>
+.map-card {
+    margin-top: 16px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); overflow: hidden;font-size: 13px;
+  }
+  .map-card-header {
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    font-size: 12px; font-weight: 600; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  #routeMap { height: 260px; width: 100%; background: #E8EBEF; }
+  .map-empty-note {
+    padding: 20px 16px; text-align: center; font-size: 12.5px; color: var(--ink-soft);
+  }
+  .map-legend { display: flex; gap: 16px; padding: 10px 16px; font-size: 11.5px; color: var(--ink-soft); }
+  .map-legend span { display: flex; align-items: center; gap: 5px; }
+  .dot-pickup { width: 8px; height: 8px; border-radius: 50%; background: var(--steel); display: inline-block; }
+  .dot-delivery { width: 8px; height: 8px; border-radius: 50%; background: var(--amber-deep); display: inline-block; }
+  .dot-stop { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #6B7280; }
+</style>
+{% endblock %}
+
+<body class="bg-gray-100 min-h-screen p-4 flex justify-center items-start">
+
+<div class="w-full max-w-lg bg-white rounded-xl shadow-lg p-5 space-y-5">
+    
+    <!-- TIÊU ĐỀ & NÚT QUAY LẠI -->
+    <div class="flex justify-between items-center border-b pb-3">
+        <h2 class="text-lg font-bold text-black-900"> XỬ LÝ CHUYẾN #{{ trip.trip_code }}</h2>
+        <a href="{% url 'driver_home' %}" class="text-xs text-black-600 hover:underline font-semibold">
+            ‹ Quay lại danh sách
+        </a>
+    </div>
+
+    <!-- HIỂN THỊ THÔNG BÁO (MESSAGES) -->
+    {% if messages %}
+        {% for message in messages %}
+            <div class="p-3 bg-yellow-200 border border-black-400 text-black-800 rounded-lg text-sm text-center font-medium">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- THÔNG TIN CHI TIẾT ĐƠN HÀNG -->
+    <div class="bg-yellow-100 border border-amber-400 p-4 rounded-xl space-y-2 text-xs">
+        <h3 class="text-xs font-bold text-black-600 uppercase">Thông tin chuyến hàng</h3>
+       <div class="grid grid-cols-2 gap-2 text-black-700 mt-2">
+            <p><strong>Mã chuyến:</strong> <span class="text-black-900 font-semibold">{{ trip.trip_code|default:"Chưa có" }}</span></p>
+            <p><strong>Trọng lượng:</strong> <span class="text-black-900 font-semibold">{{ trip.weight_carrying|default:"0" }} kg</span></p>
+            <p><strong>Điểm giao hàng:</strong> <span class="text-black-900 font-semibold" >{{ trip.final_destination|default:"Chưa cập nhật" }}</span></p>
+            <p><strong>Trạng thái hệ thống:</strong> <span class="text-red-600 font-bold uppercase">{{ trip.get_status_display }}</span></p>
+        </div>
+
+      <div class="stub-divider" style="margin: 16px 0;"></div>
+
+     <!-- DANH SÁCH CHI TIẾT CÁC ĐƠN HÀNG TRONG CHUYẾN -->
+<h3 class="text-xs font-bold text-black-600 uppercase mb-2">Danh sách đơn hàng</h3>
+<div class="space-y-4">
+    {% for address, orders in warehouse_groups %}
+    <div class="bg-yellow-50 border border-amber-300 rounded-xl p-4 space-y-3 shadow-sm">
+        
+        <!-- Tiêu đề kho -->
+        <div class="flex justify-between items-center border-b pb-2">
+            <h4 class="font-bold text-sm text-black-900">Kho nhận: {{ address }}</h4>
+            <span class="text-xs bg-amber-200 text-amber-900 px-2 py-0.5 rounded font-semibold">
+                {{ orders|length }} đơn hàng
+            </span>
+        </div>
+
+        <!-- Danh sách các đơn hàng trong kho -->
+        <div class="p-3 space-y-2">
+            {% for order in orders %}
+            <details class="order-item-card" style="background: #fefce8; border-color: #09090a; margin-bottom: 12px; border: 1px solid #e4e4e7; border-radius: 6px; padding: 10px;">
+                <summary class="order-header" style="list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: bold;">
+                    <span class="order-code">#{{ order.order_code }}</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="status-badge" style="font-size: 11px; padding: 2px 6px; background: #fef08a; border-radius: 4px;">Đơn {{ forloop.counter }}</span>
+                        <span class="arrow-icon">▼</span>
+                    </div>
+                </summary>
+                
+                <div class="order-details-content" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e4e4e7;">
+                    <div class="info-row" style="display: flex; margin-bottom: 8px;">
+                        <div class="info-label" style="width: 40%; color: #666;">Người nhận:</div>
+                        <div class="info-val" style="width: 60%;">{{ order.receiver_name|default:"--" }} ({{ order.receiver_phone|default:"--" }})</div>
+                    </div>
+
+                    <div class="info-row" style="display: flex; margin-bottom: 8px;">
+                        <div class="info-label" style="width: 40%; color: #666;">Địa chỉ lấy:</div>
+                        <div class="info-val" style="width: 60%;">{{ order.pickup_address|default:"Đang cập nhật" }}</div>
+                    </div>
+
+                    <div class="info-row" style="display: flex; margin-bottom: 8px;">
+                        <div class="info-label" style="width: 40%; color: #666;">Địa chỉ giao:</div>
+                        <div class="info-val" style="width: 60%;">{{ order.delivery_address|default:"Đang cập nhật" }}</div>
+                    </div>
+
+                    <div class="info-row" style="display: flex; margin-bottom: 8px;">
+                        <div class="info-label" style="width: 40%; color: #666;">Thời gian cần lấy:</div>
+                        <div class="info-val muted" style="width: 60%;">{{ order.pickup_time|default:"Đang cập nhật" }}</div>
+                    </div>
+
+                    <div class="info-row" style="display: flex; margin-bottom: 8px;">
+                        <div class="info-label" style="width: 40%; color: #666;">Thời gian cần giao:</div>
+                        <div class="info-val muted" style="width: 60%;">{{ order.delivery_time|default:"Đang cập nhật" }}</div>
+                    </div>
+
+                    <div class="info-row" style="display: flex; margin-bottom: 8px;">
+                        <div class="info-label" style="width: 40%; color: #666;">Thông số hàng:</div>
+                        <div class="info-val muted" style="width: 60%;">Kích thước: {{ order.dimensions|default:"--" }} | Trọng lượng: {{ order.weight }} kg</div>
+                    </div>
+
+                    <div class="info-row" style="display: flex; margin-bottom: 8px;">
+                        <div class="info-label" style="width: 40%; color: #666;">Trạng thái đơn hàng: </div>
+                        <div class="info-val muted text-red-600 font-bold uppercase" style="width: 60%;">{{ order.get_status_display|default:"--" }}</div>
+                    </div>
+                </div>
+            </details>
+            {% endfor %}
+        </div>
+
+    </div>
+    {% endfor %}
+</div> <!-- Kết thúc khối danh sách đơn hàng tại đây -->
+
+<!-- ================= PHẦN LỘ TRÌNH (TÁCH RIỘNG HOÀN TOÀN) ================= -->
+<div class="mt-5 space-y-3">
+    <h3 class="text-xs font-bold text-black-600 uppercase">Lộ trình</h3>
+    {% if trip.route.stops|length >= 2 %}
+    <div id="routeMap" class="rounded-xl overflow-hidden border border-amber-300"></div>
+    <div class="map-legend">
+        <span><i class="dot-pickup"></i> Điểm lấy</span>
+        <span><i class="dot-stop"></i> Điểm trung gian</span>
+        <span><i class="dot-delivery"></i> Điểm giao</span>
+    </div>
+    {% else %}
+    <div class="map-empty-note bg-yellow-50 border border-amber-300 rounded-xl p-4 text-center">
+        Chưa xác định được tọa độ cho đơn hàng này.
+    </div>
+    {% endif %}
+</div>
+
+{{ trip.route.route|json_script:"route-data" }}
+{{ trip.route.stops|json_script:"stops-data" }}
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+  const stops = JSON.parse(document.getElementById('stops-data').textContent);
+  const route = JSON.parse(document.getElementById('route-data').textContent);
+  const map = L.map('routeMap');
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 18
+  }).addTo(map);
+  const COLOR_PICKUP = '#3E6B89';
+  const COLOR_STOP = '#6B7280';
+  const COLOR_DELIVERY = '#C77F0E';
+  const bounds = [];
+  stops.forEach((s, i) => {
+    const isFirst = i === 0;
+    const isLast = i === stops.length - 1;
+    const color = isFirst ? COLOR_PICKUP : (isLast ? COLOR_DELIVERY : COLOR_STOP);
+    const label = isFirst ? 'Điểm lấy hàng' : (isLast ? 'Điểm giao hàng' : 'Điểm trung gian');
+    const icon = L.divIcon({
+      className: '',
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
+      html: `<div style="width:22px;height:22px;border-radius:50%;background:${color};
+                color:#fff;font:600 12px/22px sans-serif;text-align:center;
+                border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);">${i + 1}</div>`
+    });
+    const popup = document.createElement('div');
+    popup.textContent = `${label}: ${s.name}`;
+    L.marker([s.lat, s.lng], { icon }).addTo(map).bindPopup(popup);
+    bounds.push([s.lat, s.lng]);
+  });
+  const line = L.polyline(route, { color: '#E53E3E', weight: 3, opacity: 0.8 }).addTo(map);
+  bounds.push(...route);   
+  map.fitBounds(bounds, { padding: [30, 30] });
+  setTimeout(() => {
+    map.invalidateSize();
+    map.fitBounds(bounds, { padding: [30, 30] });
+  }, 200);
+</script>
+    <!-- TRẠNG THÁI 1: ĐƠN MỚI -> HIỆN FORM ĐĂNG KÝ NHẬN ĐƠN -->
+    {% if trip.status == 'waiting' or trip.status == 'Đang chờ' %}
+        <form method="POST" class="bg-yellow-100 p-4 rounded-xl border border-black-200 space-y-3">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="accept_trip">
+            
+            <div class="flex justify-between items-left border-b border-blue-200 pb-2">
+                <h3 class="text-sm font-bold text-black-900 uppercase">Cập nhật thông tin nhận chuyến #{{ trip.trip_code }}</h3>
+                <!--span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-300 bg-white px-3 py-1 text-xs font-bold text-gray-900 shadow-sm">
+                <span class="h-2 w-2 rounded-full bg-red-500"></span>
+                    {{ trip.get_final_destination_display|default:trip.final_destination }}
+                </span-->
+            </div>
+
+            <div class="space-y-2">
+                <input type="text" name="driver_name" value="{{ user.full_name|default:user.username }}" readonly required placeholder="Họ và tên tài xế *" class="w-full p-2 border rounded text-sm bg-yellow-50 font-medium">
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="tel" name="phone_number" value="{{ user.username }}" readonly required placeholder="Số điện thoại *" class="w-full p-2 border rounded text-sm bg-yellow-50 font-medium">
+                    <input type="text" name="license_plate" value="{{ saved_plate }}" required placeholder="Biển số xe *" class="w-full p-2 border rounded text-sm bg-white">
+                </div>
+                <input type="text" name="id_name" value="{{ user.id_card_number|default:'' }}" readonly required placeholder="Số CCCD tài xế *" class="w-full p-2 border rounded text-sm bg-yellow-50 font-medium">
+            </div>
+
+            <button type="submit" class="w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 rounded-lg shadow transition text-sm">
+                XÁC NHẬN THÔNG TIN
+            </button>
+        </form>
+
+    <!-- TRẠNG THÁI 2: ĐÃ GỬI ĐĂNG KÝ -> HIỆN THÔNG BÁO CHỜ DUYỆT -->
+    {% elif order.status == 'waiting' or order.status == 'Đang chờ' %}
+        <div class="bg-yellow-100 border-2 border-amber-400 rounded-xl p-5 text-center space-y-3 shadow-sm">
+            <div class="w-12 h-12 bg-yellow-100 text-black-600 rounded-full flex items-center justify-center mx-auto text-2xl font-bold">
+                ⏳
+            </div>
+            <div>
+                <h3 class="font-bold text-black-900 text-sm uppercase">Đã gửi thông tin đăng ký!</h3>
+                <p class="text-xs text-black-700 mt-1">Đơn hàng <strong>#{{ trip.trip_code }}</strong> đang chờ Điều phối viên xác nhận.</p>
+            </div>
+            {% if last_checkin %}
+            <div class="bg-white p-3 rounded-lg border border-yellow-50 text-left text-xs space-y-1 text-black-700">
+                <p><strong>Tài xế đăng ký:</strong> {{ last_checkin.driver_name }}</p>
+                <p><strong>Số điện thoại:</strong> {{ last_checkin.phone_number }}</p>
+                <p><strong>Biển số xe:</strong> {{ last_checkin.license_plate }}</p>
+            </div>
+            {% endif %}
+        </div>
+
+    <!-- TRẠNG THÁI 3: ĐÃ ĐƯỢC DUYỆT / ĐANG GIAO -> HIỆN FORM CẬP NHẬT -->
+    {% else %}
+        <form method="POST" id="driverForm" enctype="multipart/form-data" class="space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_status">
+            <input type="hidden" name="signature_data" id="signatureData">
+            <!-- 2. CẬP NHẬT TRẠNG THÁI & KHO -->
+               <h3 class="text-sm font-bold text-black-700 uppercase mb-4">
+        Trạng thái vận chuyển
+    </h3>
+
+   
+    <!-- ===========XE ĐANG CHỜ GIAO VIỆC====================================== -->
+
+    <div class="flex items-start gap-3 mb-5">
+
+        {% if trip.status == 'picking' or trip.status == 'at_OEM' or trip.status == 'wait_for_picking' or trip.status == 'leaving_OEM' or trip.status == 'in_transit' or trip.status == 'arrived' %}
+
+            <!-- Đã hoàn thành -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold">
+                ✓
+            </div>
+
+            <div>
+            <p class="font-semibold text-sm text-black-700">Đang chờ giao việc</p>
+            <p class="text-xs text-black-500">Đã giao việc xong</p>
+            </div>
+        {% elif trip.status == 'waiting' %}
+            <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-500 text-white flex items-center justify-center font-bold">
+                2
+            </div>
+
+            <div class="flex-1">
+                <p class="font-semibold text-sm text-black-800"D</p>Đang chờ giao việc
+                <p class="text-xs text-black-500 mb-2">Đã giao việc xong</p>
+                <button type="submit" name="status" value="picking" class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-black rounded-md text-xs font-semibold cursor-pointer">
+                    ✓ Xác nhận đang chờ việc 
+                </button>
+            </div>
+
+
+        {% else %}
+
+            <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold">
+                ✓
+            </div>
+
+            <div>
+            <p class="font-semibold text-sm text-black-400">Đang chờ giao việc</p>
+            <p class="text-xs text-black-400">Đã giao việc xong</p>
+            </div>
+
+        {% endif %}
+
+    </div>
+        <!-- ====================================== -->
+    <!-- 2. XE ĐANG ĐI LẤY HÀNG -->
+    <!-- ====================================== -->
+
+    <div class="flex items-start gap-3 mb-5">
+
+        {% if trip.status == 'at_OEM' or trip.status == 'wait_for_picking' or trip.status == 'leaving_OEM' or trip.status == 'in_transit' or trip.status == 'arrived' or trip.status == 'delivered' or trip.status == 'completed' %}
+
+            <!-- Đã hoàn thành bước 2 -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold">
+                ✓
+            </div>
+
+            <div>
+                <p class="font-semibold text-sm text-black-700">Xe đang chuẩn bị lấy hàng</p>
+                <p class="text-xs text-black-500">Xe đang đi lấy hàng</p>
+            </div>
+        {% elif trip.status == 'picking' %}
+            <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-500 text-white flex items-center justify-center font-bold">
+                2
+            </div>
+
+            <div class="flex-1">
+                <p class="font-semibold text-sm text-black-800">Xe đang đi lấy hàng</p>
+                <p class="text-xs text-black-500 mb-2">Xe đang chuẩn bị đi lấy hàng</p>
+                <button type="submit" name="status" value="at_OEM" class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-black rounded-md text-xs font-semibold cursor-pointer">
+                    ✓ Xác nhận xe đang đi lấy hàng
+                </button>
+            </div>
+
+        {% else %}
+            <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-300 text-black-500 flex items-center justify-center font-bold">
+                2
+            </div>
+
+            <div>
+                <p class="font-semibold text-sm text-black-400">Xe đang đi lấy hàng</p>
+                <p class="text-xs text-black-400">Chưa thể cập nhật</p>
+            </div>
+
+        {% endif %}
+
+    </div>
+
+
+    <!-- ====================================== -->
+    <!-- 3. XE TỚI NHÀ MÁY OEM  -->
+    <!-- ====================================== -->
+
+    <div class="flex items-start gap-3 mb-5">
+
+       {% if trip.status == 'wait_for_picking' or trip.status == 'leaving_OEM' or trip.status == 'in_transit' or trip.status == 'arrived' or trip.status == 'delivered' or trip.status == 'completed' %}
+            <!-- Đã hoàn thành bước -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500
+                        text-white flex items-center justify-center
+                        font-bold">
+                ✓
+            </div>
+
+            <div>
+                <p class="font-semibold text-sm text-black-700">Xe đã đến nhà máy</p>
+                <p class="text-xs text-black-500">Xe đang đến nhà máy</p>
+            </div>
+
+        {% elif trip.status == 'at_OEM' %}
+
+            <!-- Được phép bắt đầu -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-500
+                        text-white flex items-center justify-center
+                        font-bold">
+                3
+            </div>
+
+            <div class="flex-1">
+<p class="font-semibold text-sm text-black-800">
+      Xe đang đến {% if pickup_total %}điểm lấy {{ pickup_no }}/{{ pickup_total }}{% else %}nhà máy{% endif %}
+    </p>
+    {% if current_pickup %}<p class="text-xs text-black-500 mb-2">{{ current_pickup.name }}</p>{% endif %}
+    <button type="submit" name="status" value="wait_for_picking" class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-black rounded-md text-xs font-semibold">
+      ✓ Xác nhận đã đến {% if pickup_total %}điểm lấy {{ pickup_no }}/{{ pickup_total }}{% else %}nhà máy{% endif %}
+    </button>
+  </div>
+        {% else %}
+
+            <!-- Chưa được phép -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-300
+                        text-black-500 flex items-center justify-center
+                        font-bold">
+                3
+            </div>
+
+            <div>
+                <p class="font-semibold text-sm text-black-400">Xe đã đến nhà máy</p>
+                <p class="text-xs text-black-400">Chưa thể cập nhật</p>
+            </div>
+
+        {% endif %}
+
+    </div>
+<!-- ====================================== -->
+    <!-- 3. XE ĐANG LẤY HÀNG-->
+    <!-- ====================================== -->
+
+    <div class="flex items-start gap-3 mb-5">
+
+       {% if trip.status == 'leaving_OEM' or trip.status == 'in_transit' or trip.status == 'arrived' or trip.status == 'delivered' or trip.status == 'completed' %}
+            <!-- Đã hoàn thành bước -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500
+                        text-white flex items-center justify-center
+                        font-bold">
+                ✓
+            </div>
+
+            <div>
+                <p class="font-semibold text-sm text-black-700">Xe đang chờ lấy hàng</p>
+                <p class="text-xs text-black-500">Xe đang lấy hàng</p>
+            </div>
+
+        {% elif trip.status == 'wait_for_picking' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-500 text-white flex items-center justify-center font-bold">4</div>
+    <div class="flex-1">
+        <p class="font-semibold text-sm text-black-800">
+            Đang chờ lấy hàng{% if pickup_total %} tại điểm lấy {{ pickup_no }}/{{ pickup_total }}{% endif %}
+        </p>
+        {% if current_pickup %}<p class="text-xs text-black-500 mb-2">{{ current_pickup.name }}</p>{% endif %}
+        <button type="submit" name="status" value="leaving_OEM"
+                class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-black rounded-md text-xs font-semibold cursor-pointer">
+            ✓ Xác nhận đang lấy hàng{% if pickup_total %} tại điểm lấy {{ pickup_no }}/{{ pickup_total }}{% endif %}
+        </button>
+    </div>
+
+        {% else %}
+
+            <!-- Chưa được phép -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-300
+                        text-black-500 flex items-center justify-center
+                        font-bold">
+                4
+            </div>
+
+            <div>
+                <p class="font-semibold text-sm text-black-400">Xe đang lấy hàng</p>
+                <p class="text-xs text-black-400">Chưa thể cập nhật</p>
+            </div>
+
+        {% endif %}
+
+    </div>
+<!-- ====================================== -->
+    <!-- 3. XE RỜI KHỎI NHÀ MÁY -->
+    <!-- ====================================== -->
+
+    <div class="flex items-start gap-3 mb-5">
+
+       {% if trip.status == 'in_transit' or trip.status == 'arrived' or trip.status == 'delivered' or trip.status == 'completed' %}
+            <!-- Đã hoàn thành bước -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500
+                        text-white flex items-center justify-center
+                        font-bold">
+                ✓
+            </div>
+
+            <div>
+                <p class="font-semibold text-sm text-black-700">Xe đang chuẩn bị rời khỏi nhà máy</p>
+                <p class="text-xs text-black-500">Xe rời khỏi nhà máy</p>
+            </div>
+
+        {% elif trip.status == 'leaving_OEM' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-500 text-white flex items-center justify-center font-bold">5</div>
+    <div class="flex-1">
+        <p class="font-semibold text-sm text-black-800">
+            Lấy hàng xong{% if pickup_total %} tại điểm lấy {{ pickup_no }}/{{ pickup_total }}{% endif %}
+        </p>
+        {% if current_pickup %}<p class="text-xs text-black-500">{{ current_pickup.name }}</p>{% endif %}
+        <button type="submit" name="status" value="in_transit"
+                class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-black rounded-md text-xs font-semibold cursor-pointer">
+            {% if pickup_total and pickup_no < pickup_total %}
+                ✓ Lấy xong, chuyển điểm lấy {{ pickup_next_no }}/{{ pickup_total }}
+            {% else %}
+                ✓ Lấy xong, rời khỏi nhà máy
+            {% endif %}
+        </button>
+    </div>
+
+        {% else %}
+
+            <!-- Chưa được phép -->
+            <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-300
+                        text-black-500 flex items-center justify-center
+                        font-bold">
+                5
+            </div>
+
+            <div>
+                <p class="text-xs text-black-400">Xe rời khỏi nhà máy</p>
+                <p class="text-xs text-black-400">Chưa thể cập nhật</p>
+            </div>
+
+        {% endif %}
+
+    </div>
+<!-- ====================================== -->
+<!-- 6. XE ĐẾN ĐIỂM GIAO (in_transit -> arrived) -->
+<!-- ====================================== -->
+<div class="flex items-start gap-3 mb-5">
+  {% if trip.status == 'arrived' or trip.status == 'delivered' or trip.status == 'completed' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold">✓</div>
+    <div>
+      <p class="font-semibold text-sm text-black-700">Xe đang giao hàng</p>
+      <p class="text-xs text-black-500">
+        Đã vào điểm giao {{ delivery_no }}/{{ delivery_total }}
+      </p>
+    </div>
+
+  {% elif trip.status == 'in_transit' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-500 text-white flex items-center justify-center font-bold">6</div>
+    <div class="flex-1">
+      <p class="font-semibold text-sm text-black-800">
+        Xe đang đến {% if delivery_total %}điểm giao {{ delivery_no }}/{{ delivery_total }}{% else %}điểm giao{% endif %}
+      </p>
+      {% if current_delivery %}<p class="text-xs text-black-500 mb-2">{{ current_delivery.name }}</p>{% endif %}
+      <button type="submit" name="status" value="arrived"
+              class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-black rounded-md text-xs font-semibold cursor-pointer">
+        ✓ Xác nhận đã vào {% if delivery_total %}điểm giao {{ delivery_no }}/{{ delivery_total }}{% else %}điểm giao{% endif %}
+      </button>
+    </div>
+
+  {% else %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-300 text-black-500 flex items-center justify-center font-bold">6</div>
+    <div>
+      <p class="font-semibold text-sm text-black-400">Xe đang giao hàng</p>
+      <p class="text-xs text-black-400">Chưa thể cập nhật</p>
+    </div>
+  {% endif %}
+</div>
+
+<!-- ====================================== -->
+<!-- 7. XE VÀO ĐIỂM GIAO (arrived -> delivered) -->
+<!-- ====================================== -->
+<div class="flex items-start gap-3 mb-5">
+  {% if trip.status == 'delivered' or trip.status == 'completed' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold">✓</div>
+    <div>
+      <p class="font-semibold text-sm text-black-700">Xe vào điểm giao</p>
+      <p class="text-xs text-black-500">Đã bắt đầu giao tại điểm {{ delivery_no }}/{{ delivery_total }}</p>
+    </div>
+
+  {% elif trip.status == 'arrived' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-500 text-white flex items-center justify-center font-bold">7</div>
+    <div class="flex-1">
+      <p class="font-semibold text-sm text-black-800">
+        Xe đã vào {% if delivery_total %}điểm giao {{ delivery_no }}/{{ delivery_total }}{% else %}điểm giao{% endif %}
+      </p>
+      {% if current_delivery %}<p class="text-xs text-black-500 mb-2">{{ current_delivery.name }}</p>{% endif %}
+      <button type="submit" name="status" value="delivered"
+              class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-black rounded-md text-xs font-semibold cursor-pointer">
+        ✓ Bắt đầu giao hàng{% if delivery_total %} tại điểm {{ delivery_no }}/{{ delivery_total }}{% endif %}
+      </button>
+    </div>
+
+  {% else %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-300 text-black-500 flex items-center justify-center font-bold">7</div>
+    <div>
+      <p class="font-semibold text-sm text-black-400">Xe vào điểm giao</p>
+      <p class="text-xs text-black-400">Chưa thể cập nhật</p>
+    </div>
+  {% endif %}
+</div>
+
+<!-- ====================================== -->
+<!-- 8. GIAO XONG (delivered -> completed / chuyển điểm) -->
+<!-- ====================================== -->
+<div class="flex items-start gap-3 mb-5">
+  {% if trip.status == 'completed' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold">✓</div>
+    <div>
+      <p class="font-semibold text-sm text-black-700">Xe giao hàng xong</p>
+      <p class="text-xs text-black-500">Đã giao đủ {{ delivery_total }} điểm</p>
+    </div>
+
+  {% elif trip.status == 'delivered' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-500 text-white flex items-center justify-center font-bold">8</div>
+    <div class="flex-1">
+      <p class="font-semibold text-sm text-black-800">
+        Đang giao hàng{% if delivery_total %} tại điểm giao {{ delivery_no }}/{{ delivery_total }}{% endif %}
+      </p>
+      {% if current_delivery %}<p class="text-xs text-black-500 mb-2">{{ current_delivery.name }}</p>{% endif %}
+      <button type="submit" name="status" value="completed"
+              class="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-black rounded-md text-xs font-semibold cursor-pointer">
+        {% if delivery_total and delivery_no < delivery_total %}
+          ✓ Giao xong, chuyển điểm giao {{ delivery_next_no }}/{{ delivery_total }}
+        {% else %}
+          ✓ Giao xong, hoàn tất chuyến
+        {% endif %}
+      </button>
+    </div>
+
+  {% else %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-300 text-black-500 flex items-center justify-center font-bold">8</div>
+    <div>
+      <p class="font-semibold text-sm text-black-400">Xe giao hàng xong</p>
+      <p class="text-xs text-black-400">Chưa thể cập nhật</p>
+    </div>
+  {% endif %}
+</div>
+
+<!-- Các điểm giao đã xong -->
+{% for d in done_deliveries %}
+  <div class="text-xs border-t pt-2 mb-2 ml-11">
+    <strong>Điểm giao {{ d.sequence }}/{{ delivery_total }}:</strong> {{ d.name }}<br>
+    Xong {{ d.done_at|time:"H:i" }}
+  </div>
+{% endfor %}
+
+<!-- ====================================== -->
+<!-- 9. HOÀN TẤT (chỉ hiển thị, không có nút) -->
+<!-- ====================================== -->
+<div class="flex items-start gap-3">
+  {% if trip.status == 'completed' %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-orange-500 text-white flex items-center justify-center font-bold">✓</div>
+    <div>
+      <p class="font-semibold text-sm text-black-700">Xe đã ký bàn giao xong</p>
+      <p class="text-xs text-black-600">Đơn hàng đã hoàn thành</p>
+    </div>
+  {% else %}
+    <div class="w-8 h-8 shrink-0 rounded-full bg-yellow-300 text-black-500 flex items-center justify-center font-bold">9</div>
+    <div>
+      <p class="font-semibold text-sm text-black-400">Xe đã ký bàn giao</p>
+      <p class="text-xs text-black-400">
+        {% if trip.status == 'delivered' %}Đang chờ giao xong...{% else %}Chưa thể cập nhật{% endif %}
+      </p>
+    </div>
+  {% endif %}
+
+    </div>
+    <!-- 3. CHI TIẾT LÔ HÀNG, EPOD VÀ CHỮ KÝ -->
+<div class="bg-yellow-100 p-3 rounded-lg border border-amber-200 space-y-3 text-sm">
+  <h3 class="text-xs font-bold text-black-800 uppercase">3. Chi tiết lô hàng & ePOD</h3>
+ <h3 class="text-xs font-bold text-black-800 uppercase">Số seal chuyến:<strong>{{ trip.seal_number|default:"Chưa niêm phong" }}</strong>
+  </h3>
+  {% if trip.status == 'leaving_OEM' and current_pickup %}
+    {% if pickup_no == pickup_total %}
+      <div class="p-3 bg-amber-50 border border-amber-300 rounded-lg space-y-2">
+        <p class="text-xs font-bold text-amber-900 uppercase">Niêm phong chuyến xe (Điểm cuối)</p>
+        <label class="block text-xs font-medium text-black-700">Số Seal xe:</label>
+        <input type="text" name="seal_number" required
+               placeholder="Nhập số Seal tổng..."
+               class="w-full p-2 border rounded bg-white text-xs">
+      </div>
+    {% endif %}
+
+    <div class="space-y-2">
+      <p class="text-xs font-bold">Lô hàng điểm lấy {{ pickup_no }}/{{ pickup_total }}: {{ current_pickup.name }}</p>
+      <label class="block text-xs font-medium">Ảnh lô hàng điểm {{ pickup_no }}:</label>
+      <input type="file" name="cargo_image" accept="image/*" required
+             onchange="previewCargoImage(this)" class="w-full text-xs">
+      <img id="cargo_preview_img" src="#" style="display:none" class="w-24 h-24 object-cover rounded border">
+    </div>
+  {% endif %}
+
+  {% for p in done_pickups %}
+    <div class="text-xs border-t pt-2 mt-2">
+      <strong>Điểm lấy {{ p.sequence }}/{{ pickup_total }}:</strong> {{ p.name }}<br>
+      Đến {{ p.arrived_at|time:"H:i" }} · Xong {{ p.done_at|time:"H:i" }}
+      {% if p.cargo_image %}<br><img src="{{ p.cargo_image.url }}" class="w-16 h-16 object-cover rounded border mt-1">{% endif %}
+    </div>
+  {% endfor %}
+</div>
+</form>  
+
+
+ 
+        <!-- NÚT BÁO SỰ CỐ / DELAY -->
+        <div class="bg-red-50 border-2 border-red-200 rounded-xl p-3.5 text-center mt-4">
+            <p class="text-xs text-red-700 font-medium mb-2">Gặp sự cố kẹt xe, hư xe trong quá trình vận chuyển?</p>
+            <button type="button" onclick="openDelayModal()" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-4 rounded-lg shadow flex items-center justify-center gap-2 transition text-xs">
+                ⚠️ BÁO SỰ CỐ / TRỄ HẸN VỀ ĐIỀU PHỐI
+            </button>
+            {% if last_checkin.is_delayed %}
+            <div class="mt-2 text-xs text-red-600 bg-red-100 p-2 rounded">
+                ⚠️ Đã gửi cảnh báo: <strong>{{ last_checkin.delay_reason }}</strong>
+            </div>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+<!-- MODAL BÁO SỰ CỐ -->
+<div id="delayModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-sm w-full p-5 space-y-4">
+        <h3 class="text-base font-bold text-red-600 flex items-center gap-1">
+            🚨 BÁO SỰ CỐ / DELAY
+        </h3>
+        <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="trigger_delay">
+            <p class="text-xs text-gray-600 mb-2">Nhập lý do chậm trễ để điều phối hỗ trợ:</p>
+            <textarea name="delay_reason_input" required rows="3" placeholder="Ví dụ: Kẹt xe, hỏng xe..." class="w-full p-2 border rounded-lg text-sm bg-gray-50 focus:bg-white"></textarea>
+            <div class="flex gap-2 mt-4">
+                <button type="button" onclick="closeDelayModal()" class="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg text-sm font-semibold">Hủy</button>
+                <button type="submit" class="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-bold shadow">Gửi</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    function openDelayModal() { document.getElementById('delayModal').classList.remove('hidden'); }
+    function closeDelayModal() { document.getElementById('delayModal').classList.add('hidden'); }
+    function previewCargoImage(input) {
+        const previewImg = document.getElementById('cargo_preview_img');
+        const placeholder = document.getElementById('cargo_upload_placeholder');
+        const uploadBox = document.getElementById('cargo_upload_box');
+        const lockNote = document.getElementById('cargo_lock_note');
+        if (input.files && input.files[0]){
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                previewImg.src = e.target.result;
+                previewImg.style.display = 'block';
+                placeholder.style.display = 'none';
+                uploadBox.style.border = '1px solid #16a34a';
+            }
+            reader.readAsDataURL(input.files[0]);
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", function() {
+        const canvas = document.getElementById('signature-pad');
+        if (canvas) {
+            const signaturePad = new SignaturePad(canvas, { backgroundColor: 'rgb(255, 255, 255)' });
+            const driverForm = document.getElementById('driverForm');
+            if (driverForm) {
+                driverForm.addEventListener('submit', () => {
+                    if (!signaturePad.isEmpty()) {
+                        document.getElementById('signatureData').value = signaturePad.toDataURL();
+                    }
+                });
+            }
+        }
+    });
+</script>
+
+</body>
+</html>

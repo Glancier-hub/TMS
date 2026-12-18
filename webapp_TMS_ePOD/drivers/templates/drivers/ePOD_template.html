@@ -1,0 +1,162 @@
+<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
+<div class="epod-document" style="max-width: 100%;overflow-x: hidden;; width: 100%; margin: auto; background: #1e1e1e; color: #fff; padding: 20px; font-family: Arial, sans-serif; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);">
+
+    <!-- Tiêu đề chứng từ -->
+    <div style="border-bottom: 1px solid #444; padding-bottom: 10px; margin-bottom: 7px;">
+        <h3 style="margin: 0; color: #dfea0f; font-size: 18px;"></h3>
+        <p style="margin: 5px 0 0 0; font-size: 14px; color: #aaa;">Mã chuyến hàng: <b style="color: #dfea0f;">{{ trip.trip_code }}</b></p>
+    </div>
+
+    <!-- 1. Thông tin chung (Đồng bộ từ đầu) -->
+    <div style="font-size: 13px; line-height: 2.0; margin-bottom: 7px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="color: #aaa;">Thời gian bắt đầu rời kho:</span>
+            <span>{{ trip.leaving_OEM_at|date:"Y-m-d H:i" }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="color: #aaa;">Thời gian hoàn tất chuyến:</span>
+            <span>{{ trip.completed_at|date:"Y-m-d H:i" }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="color: #aaa;">Biển số xe:</span>
+            <span>{{ last_checkin.license_plate|default:"29HH " }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="color: #aaa;">Tổng trọng lượng:</span>
+            <span class="text-black-900 font-semibold">{{ trip.weight_carrying|default:"0" }} kg</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+            <span style="color: #aaa;">Số seal lô hàng:</span>
+            <span class="text-black-900 font-semibold">{{ trip.seal_number }} </span>
+        </div>
+    </div>
+{% for d in trip.deliveries.all %}
+  <div style="background:#252525; border:1px solid #444; border-radius:8px; padding:14px; margin-bottom:16px;">
+
+    <h4 style="margin:0 0 8px; color:#dfea0f; font-size:15px;">
+      ePOD kho {{ d.sequence }}/{{ trip.deliveries.count }}: {{ d.name }}
+    </h4>
+
+    <div style="font-size:13px; line-height:1.9; margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between;">
+        <span style="color:#aaa;">Vào kho:</span>
+        <span>{{ d.logging_at|date:"Y-m-d H:i"|default:"--" }}</span>
+      </div>
+      <div style="display:flex; justify-content:space-between;">
+        <span style="color:#aaa;">Bắt đầu giao:</span>
+        <span>{{ d.delivering_at|date:"Y-m-d H:i"|default:"--" }}</span>
+      </div>
+      <div style="display:flex; justify-content:space-between;">
+        <span style="color:#aaa;">Giao xong:</span>
+        <span>{{ d.done_at|date:"Y-m-d H:i"|default:"--" }}</span>
+      </div>
+    </div>
+
+    <!-- Đơn hàng của kho này -->
+    <p style="margin:8px 0 4px; font-size:12px; font-weight:bold; color:#aaa; text-transform:uppercase;">
+      Đơn hàng ({{ d.orders.count }})
+    </p>
+    {% for order in d.orders.all %}
+      <details style="background:#FEF08A; color:#09090a; border:1px solid #0b0b0c; border-radius:6px; padding:8px; margin-bottom:8px;">
+        <summary style="cursor:pointer; font-weight:bold;">#{{ order.order_code }} · {{ order.get_status_display }}</summary>
+        <div style="margin-top:8px; padding-top:8px; border-top:1px dashed #999; font-size:12px; line-height:1.8;">
+          <div>Người nhận: {{ order.receiver_name|default:"--" }} ({{ order.receiver_phone|default:"--" }})</div>
+          <div>Địa chỉ lấy: {{ order.pickup_address|default:"--" }}</div>
+          <div>Hàng: {{ order.dimensions|default:"--" }} | {{ order.weight|default:"--" }} kg</div>
+          <div>Thời gian cần giao: {{ order.delivery_time|default:"--" }}</div>
+        </div>
+      </details>
+    {% endfor %}
+
+    <!-- Chữ ký điều phối của kho này -->
+    <div style="background:#fff; color:#000; padding:12px; border-radius:8px; margin-top:10px;">
+      <p style="margin:0 0 8px; font-size:12px; font-weight:bold; color:#374151; text-transform:uppercase;">
+        Điều phối ký xác nhận kho này:
+      </p>
+
+      {% if d.coordinator_signature %}
+        <!-- Đã ký -->
+        <p style="font-size:12px; color:#16a34a; font-weight:600; margin:0 0 4px; text-align:center;">✓ Đã xác nhận & ký duyệt</p>
+        <img src="{{ d.coordinator_signature.url }}?v={{ d.coordinator_signed_at|date:'U' }}"
+             alt="Chữ ký điều phối"
+             style="max-width:100%; max-height:120px; display:block; margin:0 auto; background:#fff; border:1px solid #e5e7eb; border-radius:6px;">
+
+      {% elif is_driver %}
+        <!-- Tài xế xem -->
+        <div style="padding:12px; background:#f3f4f6; border:1px dashed #9ca3af; border-radius:6px; text-align:center; font-size:12px; color:#6b7280; font-style:italic;">
+          Ô chữ ký dành riêng cho Điều phối viên (chưa có chữ ký).
+        </div>
+
+      {% elif d.sequence == trip.current_delivery  %}
+        <!-- Điều phối ký đúng kho đang chờ -->
+        <form method="POST" action="" class="sig-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="sign_stop_epod">
+          <input type="hidden" name="stop_id" value="{{ d.id }}">
+          <input type="hidden" name="coordinator_signature_data" class="sig-input">
+          <div style="width:100%; height:120px; border:1px dashed #3b82f6; border-radius:6px; background:#f9fafb; overflow:hidden; box-sizing:border-box;">
+            <canvas class="sig-canvas" style="width:100%; height:100%; touch-action:none; cursor:crosshair; display:block;"></canvas>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:10px;">
+            <button type="button" class="sig-clear" title="Vẽ lại"
+                    style="width:28px; height:28px; background:#f0f40d; color:#090909; border:1px solid #0a0b0b; border-radius:6px; cursor:pointer;">↺</button>
+            <button type="submit" title="Lưu chữ ký"
+                    style="width:28px; height:28px; background:#f0f40d; color:#f70e0e; border:1px solid #0a0b0b; border-radius:6px; cursor:pointer;">✓</button>
+          </div>
+        </form>
+
+      {% else %}
+        <!-- Chưa đến lượt -->
+        <div style="padding:12px; background:#f3f4f6; border:1px dashed #9ca3af; border-radius:6px; text-align:center; font-size:12px; color:#6b7280;">
+          Chưa đến lượt ký kho này.
+        </div>
+      {% endif %}
+
+      {% if d.coordinator_signed_at %}
+        <div style="margin-top:10px; padding-top:8px; border-top:1px solid #f3f4f6; font-size:11px; color:#6b7280;">
+          Người ký: <b style="color:#374151;">{{ d.coordinator_name|default:"--" }}</b><br>
+          Thời gian: <b style="color:#374151;">{{ d.coordinator_signed_at|date:"Y-m-d H:i" }}</b>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+  {% empty %}
+    <p style="font-size:13px; color:#aaa;">Chuyến này chưa có điểm giao.</p>
+  {% endfor %}
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll('.sig-form').forEach(function (form) {
+    const canvas = form.querySelector('.sig-canvas');
+    const input  = form.querySelector('.sig-input');
+    const pad = new SignaturePad(canvas, { backgroundColor: 'rgb(249,250,251)' });
+
+    function resize() {
+      const ratio = Math.max(window.devicePixelRatio || 1, 1);
+      const data = pad.toData();
+      canvas.width = canvas.clientWidth * ratio;
+      canvas.height = canvas.clientHeight * ratio;
+      canvas.getContext("2d").scale(ratio, ratio);
+      pad.clear();
+      pad.fromData(data);
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    form.querySelector('.sig-clear').addEventListener('click', function (e) {
+      e.preventDefault();
+      pad.clear();
+      input.value = '';
+    });
+    form.addEventListener('submit', function (e) {
+      if (pad.isEmpty()) {
+        alert("Vui lòng ký tên trước khi lưu!");
+        e.preventDefault();
+        return;
+      }
+      input.value = pad.toDataURL('image/png');
+    });
+  });
+});
+</script>

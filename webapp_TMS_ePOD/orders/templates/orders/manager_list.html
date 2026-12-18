@@ -1,0 +1,204 @@
+{% extends 'orders/base.html' %}
+{% block title %}Bảng theo dõi vận chuyển{% endblock %}
+
+{% block extra_style %}
+<style>
+  .wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 60px; }
+  .eyebrow { font-family: 'Oswald', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; color: var(--steel); text-transform: uppercase; margin: 0 0 6px 0; }
+  .page-title { font-family: 'Oswald', sans-serif; font-size: 26px; font-weight: 600; margin: 0 0 4px 0; }
+  .subtitle { color: var(--ink-soft); font-size: 13.5px; margin: 0 0 20px 0; }
+
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .stat-num { font-family: 'Oswald', sans-serif; font-size: 26px; font-weight: 600; line-height: 1; }
+  .stat-num.green { color: var(--success); }
+  .stat-num.red { color: var(--danger); }
+  .stat-label { font-size: 11.5px; color: var(--ink-soft); margin-top: 4px; }
+
+  .filter-row { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  .filter-pill {
+    padding: 8px 16px; border-radius: 20px; border: 1.5px solid var(--line); background: var(--surface);
+    font-size: 13px; font-weight: 600; color: var(--ink-soft); text-decoration: none;
+  }
+  .filter-pill.active { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+  .filter-pill.danger { color: #dc2626; border-color: #fca5a5; }
+  .filter-pill.danger.active { background: #dc2626; color: #fff; border-color: #dc2626; }
+
+  .order-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; margin-bottom: 12px; display: block;
+    transition: border-color 0.15s ease, transform 0.1s ease; text-decoration: none; color: inherit;
+  }
+  .order-card:hover { border-color: var(--steel); transform: translateX(2px); }
+  
+  /* Style nổi bật dành cho đơn bị Delay / Sự cố */
+  .order-card.is-exception {
+    background: #fff5f5;
+    border: 1.5px solid #ef4444;
+  }
+  .order-card.is-exception .order-code {
+    color: #dc2626;
+  }
+
+  .order-code { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 13px; color: var(--ink-soft); margin-bottom: 4px; }
+  .order-receiver { font-family: 'Oswald', sans-serif; font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+  .order-address { font-size: 13px; color: var(--ink-soft); }
+  .delivery-coordinates { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+  .chevron { color: var(--ink-soft); font-size: 18px; }
+  .empty { text-align: center; padding: 40px 0; color: var(--ink-soft); font-size: 14px; }
+  
+  .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .btn-new { background: var(--amber); color: var(--ink); padding: 8px 14px; border-radius: var(--radius); font-weight: 600; font-size: 13px; text-decoration: none; }
+
+  /* CSS bổ sung cho Khối thông tin Tài xế & Nút Claim */
+  .driver-info-box {
+    background: #fffbe3;
+    border: 1px dashed var(--amber);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: var(--ink);
+  }
+  .btn-claim {
+    display: block;
+    width: 100%;
+    background: #2563eb;
+    color: #ffffff;
+    text-align: center;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 9px 0;
+    border-radius: var(--radius);
+    border: none;
+    margin-top: 10px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .btn-claim:hover { background: #1d4ed8; }
+
+  /* CSS cho nút Xóa đơn hàng */
+  .btn-delete {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fca5a5;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .btn-delete:hover {
+    background: #dc2626;
+    color: #ffffff;
+    border-color: #dc2626;
+  }
+.page-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .page-tab {
+  padding: 8px 16px; border-radius: var(--radius); border: 1.5px solid var(--line);
+  background: var(--surface); font-size: 13px; font-weight: 600;
+  color: var(--ink-soft); text-decoration: none;
+  }
+  .page-tab.active { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+
+</style>
+{% endblock %}
+
+{% block body %}
+</div>
+  <div class ="wrap">
+  <div class="page-header">
+      <h1 class="page-title">Bảng theo dõi đơn hàng</h1>
+      <a href="{% url 'manager_create_order' %}" class="btn-new">+ Tạo đơn hàng</a>
+  </div>
+  <p class="subtitle">{{ total }} đơn hàng</p>
+
+  <div class="stat-row">
+    <div class="stat-card"><div class="stat-num">{{ total }}</div><div class="stat-label">Tổng đơn</div></div>
+    <div class="stat-card"><div class="stat-num green">{{ completed }}</div><div class="stat-label">Hoàn tất</div></div>
+    <div class="stat-card"><div class="stat-num red">{{ failed }}</div><div class="stat-label">Thất bại / Delay</div></div>
+  </div>
+
+  <div class="filter-row">
+    <a href="?" class="filter-pill {% if current_filter == 'all' %}active{% endif %}">Tất cả</a>
+    <a href="?status=available" class="filter-pill {% if current_filter == 'available' %}active{% endif %}">Đang chờ nhận</a>
+    <a href="?status=confirmed" class="filter-pill {% if current_filter == 'confirmed' %}active{% endif %}">Đang được pick</a>
+    <a href="?status=at_OEM" class="filter-pill {% if current_filter == 'at_OEM' %}active{% endif %}">Đã được pick</a>
+    <a href="?status=in_transit" class="filter-pill {% if current_filter == 'in_transit' %}active{% endif %}">Đang giao</a>
+    <a href="?status=completed" class="filter-pill {% if current_filter == 'completed' %}active{% endif %}">Đã hoàn tất</a>
+    <a href="?status=exception" class="filter-pill danger {% if current_filter == 'exception' %}active{% endif %}">🚨 Sự cố ({{ failed }})</a>
+  </div>
+
+  {% if orders %}
+    {% for order in orders %}
+    <div class="order-card {% if order.status == 'exception' or order.status == 'cancelled' %}is-exception{% endif %}">
+      <!-- Dòng header chính của Card: Click vào sẽ sang trang Chi tiết -->
+      <a href="{% url 'manager_order_detail' order.order_code %}" style="display: flex; justify-content: space-between; align-items: center; text-decoration: none; color: inherit;">
+        <div>
+          <div class="order-code">
+            #{{ order.order_code }}
+            {% if order.status == 'exception' %}
+              <span style="color: #dc2626; font-weight: bold; margin-left: 6px;">[🚨 BÁO DELAY]</span>
+            {% endif %}
+          </div>
+          <div class="order-product_name" style="font-weight: 700;">{{ order.product_name|default:'' }}</div>
+          <div class="order-address"> {{ order.get_delivery_address_display|default:order.delivery_address }}</div>
+          <div class="delivery-coordinates">Tọa độ: {{ order.delivery_latitude|default:'N/A' }}, {{ order.delivery_longitude|default:'N/A' }}</div>
+        </div>
+        <div style="text-align: right;">
+          <span class="status-badge status-{{ order.status }}">{{ order.get_status_display }}</span>
+          <div class="chevron">›</div>
+        </div>
+      </a>
+
+      <!-- DÒNG THAO TÁC XOÁ DÀNH CHO ĐIỀU PHỐI VIÊN -->
+      <div style="display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line);">
+        <form method="POST" action="{% url 'manager_delete_order' order.order_code %}" onsubmit="return confirm('Bạn có chắc chắn muốn xóa vĩnh viễn đơn hàng #{{ order.order_code }}?');" style="margin: 0;">
+          {% csrf_token %}
+          <button type="submit" class="btn-delete">
+             Xóa đơn
+          </button>
+        </form>
+      </div>
+
+      <!-- KHỐI XÁC NHẬN TÀI XẾ (Chỉ xuất hiện khi đơn ở trạng thái pending/Chờ xử lý) -->
+      {% if order.status == 'waiting' or order.status == 'Đang chờ' %}
+        {% with driver=order.drivercheckin_set.last %}
+          {% if driver %}
+            <div class="driver-info-box">
+              <div style="font-weight: 700; color: #854d0e; margin-bottom: 4px;"> Tài xế vừa đăng ký nhận đơn:</div>
+              <div>• <strong>Họ tên:</strong> {{ driver.driver_name }}</div>
+              <div>• <strong>SĐT:</strong> {{ driver.phone_number }}</div>
+              <div>• <strong>Biển số xe:</strong> <span style="color: #1d4ed8; font-weight: 700;">{{ driver.license_plate }}</span> | <strong>CCCD:</strong> {{ driver.id_name }}</div>
+            </div>
+
+            <!-- Form bấm nút Duyệt Claim -->
+            <form method="POST" action="{% url 'claim_order' %}">
+              {% csrf_token %}
+              <input type="hidden" name="order_id" value="{{ order.id }}">
+              <button type="submit" class="btn-claim">
+                DUYỆT & XÁC NHẬN TÀI XẾ
+              </button>
+            </form>
+          {% endif %}
+        {% endwith %}
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="empty">Chưa có đơn hàng nào{% if current_filter != 'all' %} ở trạng thái này{% endif %}.</div>
+  {% endif %}
+  <script>
+    const menuBtn = document.getElementById('menuBtn');
+    const sideMenu = document.getElementById('sideMenu');
+
+    // Lắng nghe sự kiện khi người dùng ấn vào nút
+    menuBtn.addEventListener('click', () => {
+        menuBtn.classList.toggle('active');  // Bật/tắt hiệu ứng dấu X cho nút
+        sideMenu.classList.toggle('show');  // Bật/tắt hiển thị bảng Menu
+    });
+</script>
+</div>
+</div>
+{% endblock %}

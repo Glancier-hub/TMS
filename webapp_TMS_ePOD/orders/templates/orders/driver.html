@@ -1,0 +1,119 @@
+{% extends 'orders/base.html' %}
+{% block title %}Cổng Tài Xế{% endblock %}
+
+{% block extra_style %}
+<style>
+  .wrap { max-width: 500px; margin: 0 auto; padding: 20px 16px 60px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .card-title { font-size: 15px; font-weight: 700; color: #111827; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
+  
+  .form-group { margin-bottom: 12px; }
+  .form-group label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 4px; text-transform: uppercase; }
+  .form-control { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box; }
+  .form-control-readonly { background-color: #f1f5f9; cursor: not-allowed; border-color: #cbd5e1; color: #475569; }
+
+  .btn-submit { width: 100%; background: #16a34a; color: white; font-weight: 700; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; margin-top: 8px; transition: background 0.15s; }
+  .btn-submit:hover { background: #15803d; }
+
+  .order-item { border: 1px solid #e5e7eb; background: #f9fafb; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+  .order-code { font-family: monospace; font-size: 15px; font-weight: 700; color: #2563eb; }
+  .btn-select { padding: 6px 12px; background: #2563eb; color: white; border-radius: 6px; font-size: 13px; font-weight: 600; text-decoration: none; }
+  .btn-select:hover { background: #1d4ed8; color: white; }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="wrap">
+
+  <!-- KHỐI 1: TRA CỨU ĐƠN HÀNG DA CÓ MÃ -->
+  <div class="card">
+    <div class="card-title">🔍 Tra cứu đơn hàng</div>
+    <form method="GET" action="{% url 'driver_home' %}">
+      <div style="display: flex; gap: 8px;">
+        <input type="text" name="order_code" class="form-control" placeholder="Nhập mã đơn (VD: DH007)" value="{{ request.GET.order_code }}">
+        <button type="submit" style="padding: 0 16px; background: #2563eb; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">Tìm</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- KHỐI 2: FORM ĐĂNG KÝ NHẬN ĐƠN (KHI BẤM CHỌN 1 ĐƠN HÀNG) -->
+  {% if selected_order %}
+    <div class="card" style="border: 2px solid #16a34a; background: #f0fdf4;">
+      <div class="card-title" style="color: #166534;">
+        <span>📝 ĐĂNG KÝ NHẬN ĐƠN #{{ selected_order.order_code }}</span>
+        <span style="font-size: 12px; background: #dcfce7; color: #15803d; padding: 4px 8px; border-radius: 4px;">
+          📍 {{ selected_order.pickup_address }}
+        </span>
+      </div>
+
+      <form method="POST" action="{% url 'claim_order' %}">
+        {% csrf_token %}
+        <input type="hidden" name="order_id" value="{{ selected_order.id }}">
+
+        <!-- 1. HỌ VÀ TÊN (TỰ ĐỘNG FILL TỪ TÀI KHOẢN) -->
+        <div class="form-group">
+          <label>Họ và tên tài xế *</label>
+          <input type="text" name="driver_name" class="form-control form-control-readonly" 
+                 value="{{ user.full_name|default:user.username }}" readonly required>
+        </div>
+
+        <!-- 2. SĐT VÀ BIỂN SỐ XE -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div class="form-group">
+            <label>Số điện thoại *</label>
+            <input type="text" name="phone_number" class="form-control form-control-readonly" 
+                   value="{{ user.username }}" readonly required>
+          </div>
+          <div class="form-group">
+            <label>Biển số xe *</label>
+            <input type="text" name="license_plate" class="form-control" placeholder="29C-123.45" required autofocus>
+          </div>
+        </div>
+
+        <!-- 3. SỐ CCCD (TỰ ĐỘNG FILL TỪ TÀI KHOẢN) -->
+        <div class="form-group">
+          <label>Số CCCD tài xế *</label>
+          <input type="text" name="id_name" class="form-control form-control-readonly" 
+                 value="{{ user.id_card_number|default:'' }}" readonly required>
+        </div>
+
+        <button type="submit" class="btn-submit">
+          ĐĂNG KÝ NHẬN ĐƠN NÀY
+        </button>
+      </form>
+    </div>
+  {% endif %}
+
+  <!-- KHỐI 3: DANH SÁCH CÔNG VIỆC CHỜ NHẬN -->
+  <div class="card">
+    <div class="card-title">
+      CÔNG VIỆC MỚI CHỜ NHẬN ({{ available_orders|length }})
+    </div>
+
+    {% for ord in available_orders %}
+      <div class="order-item">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <span class="order-code">#{{ ord.order_code }}</span>
+          <a href="?order_code={{ ord.order_code }}" class="btn-select">Xem & Nhận </a>
+        </div>
+
+        <div style="font-weight: 600; font-size: 14px; margin-bottom: 6px; color: #1e293b;">
+          {{ ord.product_name|default:"Hàng hóa tổng hợp" }}
+        </div>
+
+        <div style="font-size: 12.5px; color: #64748b; line-height: 1.5;">
+          <div> <strong>Lấy:</strong> {{ ord.pickup_address }}</div>
+          <div> <strong>Giao:</strong> {{ ord.delivery_address }}</div>
+        </div>
+      </div>
+    {% empty %}
+      <div style="padding: 20px; text-align: center; color: #94a3b8; font-size: 13.5px;">
+        Hiện không có công việc mới nào đang chờ nhận.
+      </div>
+    {% endfor %}
+  </div>
+    </div>
+  {% endif %}
+
+</div>
+{% endblock %}

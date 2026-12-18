@@ -1,0 +1,215 @@
+{% extends 'orders/base.html' %}
+{% block title %}Tạo chuyến hàng{% endblock %}
+
+{% block extra_style %}
+<style>
+  .wrap { max-width: 460px; margin: 0 auto; padding: 24px 16px 60px; }
+  .back-link { display: inline-block; color: var(--steel); font-size: 13px; font-weight: 600; margin-bottom: 16px; text-decoration: none; }
+  .back-link:hover { text-decoration: underline; }
+  .page-title { font-family: 'Oswald', sans-serif; font-size: 24px; font-weight: 600; margin: 0 0 20px 0; }
+
+  .form-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .form-group { margin-bottom: 20px; }
+  .form-group:last-of-type { margin-bottom: 0; }
+  
+  /* Style cho nhãn tiêu đề */
+  .form-group label, .form-group .field-label { 
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); display: block; margin-bottom: 8px; 
+  }
+  
+  /* Input text mặc định */
+  .form-group input[type="text"] {
+    width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 8px;
+    font-family: 'Inter', sans-serif; font-size: 14.5px; color: var(--ink); background: #f3f5f8;
+    box-sizing: border-box;
+  }
+  .form-group input[type="text"]:focus { outline: none; border-color: var(--steel); background: #f9f6f6; }
+  .order-code-field input { font-family: 'IBM Plex Mono', monospace; font-weight: 500; letter-spacing: 0.02em; }
+  .dropdown { position: relative; width: 100%; }
+  
+  #toggleOrders {
+    width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 8px;
+    background: #f3f5f8; text-align: left; font-family: 'Inter', sans-serif; font-size: 14.5px;
+    color: var(--ink); cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+  }
+  #toggleOrders:focus { border-color: var(--steel); }
+
+  #orderList {
+    position: absolute; z-index: 10; width: 100%; max-height: 220px; overflow-y: auto;
+    margin-top: 4px; padding: 8px 0; background: #ffffff; border: 1.5px solid var(--line);
+    border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); box-sizing: border-box;
+  }
+  
+  /* Từng dòng đơn hàng trong danh sách */
+  #orderList label {
+    display: flex; align-items: center; padding: 10px 14px; margin: 0;
+    font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: var(--ink);
+    text-transform: none; letter-spacing: normal; cursor: pointer; transition: background 0.2s;
+  }
+  #orderList label:hover { background: #f3f5f8; }
+  #orderList input[type="checkbox"] { margin-right: 10px; width: 16px; height: 16px; cursor: pointer; }
+
+  /* Khối hiển thị thông tin Tải trọng & Điểm giao */
+  .info-box { background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-top: 6px; }
+  .info-box p { margin: 6px 0 0 0; font-size: 14.5px; color: var(--ink); }
+  .info-box strong { font-weight: 600; }
+
+  /* Nút submit */
+  .btn-submit {
+    width: 100%; margin-top: 24px; padding: 15px; border: none; border-radius: 8px;
+    background: var(--amber); color: var(--ink); font-family: 'Oswald', sans-serif;
+    font-size: 15px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+    cursor: pointer; box-shadow: 0 3px 0 var(--amber-deep);
+  }
+  .btn-submit:active { transform: translateY(3px); box-shadow: 0 0 0 var(--amber-deep); }
+
+  .top-error {
+    background: var(--danger-bg); color: #A83232; padding: 12px 14px; border-radius: 8px;
+    font-size: 13.5px; margin-bottom: 16px;
+  }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="wrap">
+  <a href="{% url 'manager_trip_list' %}" class="back-link">‹ Quay lại danh sách</a>
+  <h1 class="page-title">Tạo chuyến</h1>
+
+  <form method="post" class="form-card">
+    {% csrf_token %}
+
+    {% if error %}
+      <div class="top-error">{{ error }}</div>
+    {% endif %}
+
+    <!-- 1. Mã chuyến -->
+    <div class="form-group order-code-field">
+      <label for="trip_code">Mã chuyến</label>
+      <input type="text" id="trip_code" name="trip_code" placeholder="VD: CHUYEN001" required>
+    </div>
+
+    <!-- 2. Dropdown chọn đơn hàng -->
+    <div class="form-group">
+      <label>Chọn đơn hàng</label>
+      <div class="dropdown">
+        <button type="button" id="toggleOrders">
+          <span id="toggleLabel">Chọn đơn hàng</span>
+          <span>▼</span>
+        </button>
+
+        <div id="orderList" style="display: none;">
+          {% for order in available_orders %}
+            <label>
+              <input type="checkbox"
+                     name="order_ids"
+                     value="{{ order.id }}"
+                     data-weight="{{ order.weight|default:0 }}"
+                     data-pickup="{{order.pickup_address|default:''}}"
+                     data-address="{{ order.delivery_address|default:'' }}"
+                     data-dest="{{ order.delivery_address|default:''|lower }}|{{ order.delivery_latitude }}|{{ order.delivery_longitude }}">
+              {{ order.order_code }}
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Tải trọng xe -->
+    <div class="form-group">
+      <span class="field-label">Trọng lượng</span>
+      <div class="info-box">
+        <p><strong id="weight_carrying">0</strong> kg</p>
+      </div>
+    </div>
+
+    <!-- 4. Điểm giao -->
+    <div class="form-group">
+      <span class="field-label">Điểm giao</span>
+      <div class="info-box">
+        <p id="final_destination">Chưa chọn đơn hàng nào</p>
+      </div>
+    </div>
+
+    <!-- Nút Submit đã đổi tên đồng bộ với Tạo Chuyến -->
+    <button type="submit" class="btn-submit">Tạo chuyến hàng</button>
+  </form>
+</div>
+
+<script>
+(function () {
+  var MAX_WEIGHT = 2000;
+  var toggleBtn = document.getElementById('toggleOrders');
+  var list = document.getElementById('orderList');
+  var label = document.getElementById('toggleLabel');
+  var weightEl = document.getElementById('weight_carrying');
+  var destEl = document.getElementById('final_destination');
+  var boxes = list.querySelectorAll('input[type=checkbox]');
+  toggleBtn.addEventListener('click', function () {
+  list.style.display = list.style.display === 'none' ? 'block' : 'none';
+});
+
+    function refresh() {
+    var checked = Array.from(boxes).filter(function (b) { return b.checked; });
+
+    // Mở khóa cho phép chọn tự do nhiều điểm lấy/giao
+    boxes.forEach(function (b) {
+      b.disabled = false;
+      b.parentElement.style.opacity = '1';
+    });
+
+    // Tính tổng trọng lượng
+    var total = checked.reduce(function (sum, b) {
+      return sum + (parseFloat(b.dataset.weight) || 0);
+    }, 0);
+    weightEl.textContent = total.toLocaleString('vi-VN');
+    weightEl.style.color = total > MAX_WEIGHT ? '#dc2626' : '';
+
+    // XỬ LÝ CHUỖI LỘ TRÌNH ĐA ĐIỂM THEO PHÂN KHÚC
+    if (checked.length) {
+      var uniquePickups = new Set();
+      var uniqueDeliveries = new Set();
+      
+      checked.forEach(function (b) {
+        if (b.dataset.pickup && b.dataset.pickup.trim() !== '') {
+          uniquePickups.add(b.dataset.pickup.trim());
+        }
+        if (b.dataset.address && b.dataset.address.trim() !== '') {
+          uniqueDeliveries.add(b.dataset.address.trim());
+        }
+      });
+
+      // Kết hợp mảng lấy hàng trước, mảng giao hàng sau
+      var fullRoute = Array.from(uniquePickups).concat(Array.from(uniqueDeliveries));
+      var routeText = fullRoute.join(' ➜ ');
+      
+      if (destEl) destEl.innerHTML = '<strong>' + routeText + '</strong>';
+      if (destEl) destEl.value = routeText; // Đồng bộ với thẻ input ẩn để gán dữ liệu Form
+    } else {
+      if (destEl) destEl.textContent = 'Chưa chọn đơn hàng nào';
+      if (destEl) destEl.value = '';
+    }
+
+    label.textContent = checked.length
+      ? 'Đã chọn ' + checked.length + ' đơn'
+      : 'Chọn đơn hàng';
+  }
+
+
+  boxes.forEach(function (b) { b.addEventListener('change', refresh); });
+  refresh();
+})();
+
+</script>
+
+<script>
+    // Giữ nguyên đoạn mã xử lý menu phụ của bạn
+    const menuBtn = document.getElementById('menuBtn');
+    const sideMenu = document.getElementById('sideMenu');
+    if(menuBtn && sideMenu) {
+        menuBtn.addEventListener('click', () => {
+            menuBtn.classList.toggle('active');
+            sideMenu.classList.toggle('show');
+        });
+    }
+</script>
+{% endblock %}

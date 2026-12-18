@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cổng Tài Xế - Khai Báo & Chữ Ký ePOD</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+</head>
+<style>
+/* Topnav gộp chung trên 1 hàng cho toàn bộ hệ thống */
+  .topnav {
+    background: var(--ink);
+    padding: 12px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .topnav .nav-left {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+  .topnav .brand {
+    font-family: 'Oswald', sans-serif;
+    font-weight: 600;
+    color: #fff;
+    font-size: 16px;
+    letter-spacing: 0.02em;
+  }
+  .topnav .brand span { color: var(--amber); }
+
+  /* Cụm link menu điều hướng */
+  .topnav .main-links {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .topnav .main-links a {
+    color: #B9C1CC;
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: color 0.15s ease;
+  }
+  .topnav .main-links a:hover,
+  .topnav .main-links a.active { color: #fff; }
+
+  /* Thao tác tài khoản góc phải */
+  .topnav .user-actions {
+    margin-right: 15px;
+    margin-left: auto;
+  }
+
+  /* Style nút bấm trên Navbar */
+  .btn-nav-action {
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+  }
+  .btn-nav-pwd {
+    background: #F5A623;
+    color: #E2E8F0;
+    border: 1px solid #3B4A6B;
+  }
+  .btn-nav-pwd:hover { background: #C77F0E; color: #FFF; }
+  .btn-nav-logout {
+    background: rgba(214, 69, 69, 0.15);
+    color: #FF8080;
+    border: 1px solid rgba(214, 69, 69, 0.3);
+  }
+  .btn-nav-logout:hover { background: var(--danger); color: #FFF; }
+
+  .field-label {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--ink-soft);
+    display: block; margin-bottom: 8px;
+  }
+
+/* Định dạng nút bấm */
+    .hamburger-btn {
+        background: none;
+        border: none;
+        padding: 8px;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        width: 32px;
+        height: 24px;
+        position: relative;
+    }
+
+    .hamburger-btn .bar {
+        display: block;
+        width: 100%;
+        height: 2px;
+        background-color: #555555;
+        border-radius: 1px;
+        transition: all 0.3s ease; /* Tạo hiệu ứng mượt khi xoay */
+    }
+
+    /* --- HIỆU ỨNG XOAY BIẾN THÀNH DẤU X KHI ẤN --- */
+    .hamburger-btn.active .bar:nth-child(1) {
+        transform: translateY(8px) rotate(45deg);
+    }
+    .hamburger-btn.active .bar:nth-child(2) {
+        opacity: 0; /* Ẩn thanh giữa */
+    }
+    .hamburger-btn.active .bar:nth-child(3) {
+        transform: translateY(-8px) rotate(-45deg);
+    }
+
+    /* Định dạng bảng Menu xuất hiện khi bấm */
+    .mobile-menu {
+        position: absolute ;
+        top : 71px; /* Cách mép trên màn hình */
+        right: -250px; /* Mặc định giấu menu sang bên phải */
+        width: 250px;
+        height: 100vh;
+        background-color: #ffffff;
+        box-shadow: -2px 0 5px rgba(0,0,0,0.1);
+        display: flex;
+        flex-direction: column;
+        padding: 20px;
+        transition: right 0.3s ease; /* Hiệu ứng trượt menu mượt mà */
+        gap: 10px;
+        text-align: center
+    }
+
+    /* Khi Menu được kích hoạt hiển thị */
+    .mobile-menu.show {
+        right: 0; /* Đẩy menu trượt vào trong màn hình */
+    }
+
+    .mobile-menu a {
+        text-decoration: none;
+        color: #333;
+        padding: 15px 0;
+        border-bottom: 1px solid #eee;
+        font-family: sans-serif;
+    }
+</style>
+<body class="bg-gray-100 min-h-screen p-4 flex justify-center items-start">
+
+<div class="w-full max-w-lg bg-white rounded-xl shadow-lg p-5 space-y-5">
+    <!-- TIÊU ĐỀ, NÚT ĐỔI MẬT KHẨU & NÚT ĐĂNG XUẤT -->
+    <div class="flex justify-between items-center border-b pb-3">
+        <h2 class="text-l font-bold text-black-900">CỔNG TÀI XẾ NHẬN CHUYẾN</h2>
+        <div class="user-actions">
+        {% if user.is_authenticated %}
+            <span style="color: #0b0b0b; font-size: 13px; margin-right: 1px;">
+                {{ user.username }}
+            </span>
+    </div>
+    <div class="navigation-container">
+    <!-- Nút ba thanh ngang -->
+    <button class="hamburger-btn" id="menuBtn">
+        <span class="bar"></span>
+        <span class="bar"></span>
+        <span class="bar"></span>
+    </button>
+
+    <!-- Danh sách Menu (Mặc định sẽ ẩn đi) -->
+    <div class="mobile-menu" id="sideMenu">
+        <a href="{% url 'change_password' %}" class="text-xs bg-yellow-100 hover:bg-black-200 text-black-700 font-semibold px-2 py-1 rounded border border-gray-300 transition">Đổi mật khẩu</a>
+        <a href="{% url 'logout' %}" class="text-xs bg-red-100 hover:bg-red-200 text-red-700 font-semibold px-2.5 py-1 rounded border border-red-300 transition">Đăng xuất ({{ user.username }})</a>
+    </div>
+    {% endif %}
+</div>
+</nav>
+    </div>
+
+    <!-- HIỂN THỊ THÔNG BÁO (MESSAGES) -->
+    {% if messages %}
+        {% for message in messages %}
+            <div class="p-3 bg-yellow-50 border border-yellow-400 text-yellow-800 rounded-lg text-sm text-center font-medium">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+    <div class="flex flex-col gap-4 w-full max-w-xl mx-auto p-4">
+
+    <!-- ==================== KHỐI 1: DANH SÁCH CÔNG VIỆC CHỜ NHẬN ==================== -->
+    <div class="space-y-3 bg-yellow-200 p-3 rounded-xl border border-gray-200 shadow-sm">
+        <h3 class="text-xs font-bold text-black-500 uppercase tracking-wider">
+        Công việc mới chờ nhận ({{ available_trips|length }})
+        </h3>
+
+        {% if available_trips %}
+            <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {% for item in available_trips %}
+                    <div class="p-3 border-2 rounded-xl flex items-center justify-between transition {% if trip and trip.id == item.id %}border-blue-600 bg-blue-50{% else %}border-gray-200 bg-gray-50 hover:border-blue-300{% endif %}">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="bg-yellow-400 text-black font-bold text-xs px-2 py-0.5 rounded">
+                                    #{{ item.trip_code }}
+                                </span>
+                                <!--span class="text-xs font-semibold text-red-600">
+                                    {{ item.get_final_destination_display|default:item.final_destination }}
+                                </span-->
+                            </div>
+                            <p class="text-sm font-bold text-black-800 mt-1">{{ item.product_name }}</p>
+                        </div>
+                        
+                        <a href="{% url 'driver_trip_detail' item.id %}"
+                           class="inline-block bg-yellow-500 hover:bg-yellow-600 text-black font-bold py-2 px-3 rounded-lg shadow transition text-xs shrink-0">
+                            Xem & Nhận 
+                        </a>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="p-4 bg-yellow-100 border border-dashed rounded-lg text-center text-xs text-black-900">
+                Hiện không có công việc mới nào cần nhận.
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- ==================== KHỐI 0: ĐƠN HÀNG ĐANG THỰC HIỆN CỦA TÔI ==================== -->
+    <div class="space-y-3 bg-yellow-200 p-3 rounded-xl border border-black-100">
+        <h3 class="text-xs font-bold text-black-900 uppercase tracking-wider">
+            Chuyến đang thực hiện của tôi ({{ my_active_trips|length }})
+        </h3>
+
+        {% if my_active_trips %}
+            <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {% for act in my_active_trips %}
+                    <div class="p-3 border rounded-xl flex items-center justify-between bg-yellow-100 shadow-sm ">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="bg-yellow-400 text-black font-bold text-xs px-2 py-0.5 rounded">
+                                    #{{ act.trip_code }}
+                                </span>
+                                <span class="text-xs font-bold text-red-600">
+                                    [{{ act.status }}]
+                                </span>
+                            </div>
+                            <p class="text-xs font-bold text-black-800 mt-1">{{ act.product_name }}</p>
+                        </div>
+                        
+                        <!-- Nút bấm hiển thị động -->
+                        {% if act.status == 'completed' or act.status == 'delivered' %}
+                            <a href="{% url 'driver_trip_detail' act.id %}" 
+                               class="inline-block bg-yellow-500 text-black font-bold py-2 px-3 rounded-lg shadow text-xs cursor-default shrink-0">
+                                Đã hoàn thành
+                            </a>
+                        {% else %}
+                            <a href="{% url 'driver_trip_detail' act.id %}" 
+                               class="inline-block bg-yellow-500 hover:bg-yellow-600 text-black font-bold py-2 px-3 rounded-lg shadow transition text-xs shrink-0">
+                                Cập nhật
+                            </a>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-xs text-gray-500 italic">Chưa có đơn hàng nào được duyệt hoặc đang vận chuyển.</p>
+        {% endif %}
+    </div>
+
+    <!-- ==================== KHỐI 2: LỊCH SỬ ĐƠN HÀNG ĐÃ HOÀN THÀNH ==================== -->
+    <div class="space-y-3 bg-yellow-200 p-3 rounded-xl border border-black-100">
+        <h3 class="text-xs font-bold text-black-900 uppercase tracking-wider flex items-center justify-between">
+            <span>Lịch sử chuyến đã hoàn thành ({{ my_completed_trips|length }})</span>
+        </h3>
+
+        {% if my_completed_trips %}
+            <div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {% for comp in my_completed_trips %}
+                    <div class="p-3 border rounded-xl flex items-center justify-between bg-yellow-100 shadow-sm border-green-200">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="bg-yellow-400 text-black font-bold text-xs px-2 py-0.5 rounded">
+                                    #{{ comp.trip_code }}
+                                </span>
+                                <span class="text-xs font-bold text-red-600">
+                                    [{{ comp.status }}]
+                                </span>
+                            </div>
+                            <p class="text-xs font-bold text-black-800 mt-1">{{ comp.product_name }}</p>
+                        </div>
+                        
+                        <a href="{% url 'driver_trip_detail' comp.id %}" 
+                           class="inline-block bg-yellow-500 hover:bg-yellow-600 text-black-700 font-bold py-2 px-3 rounded-lg border border-gray-300 text-xs transition shrink-0">
+                            Xem lại
+                        </a>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-xs text-gray-400 italic">Chưa có đơn hàng nào hoàn thành.</p>
+        {% endif %}
+    </div>
+
+</div>
+<script>
+    // Giữ nguyên đoạn mã xử lý menu phụ của bạn
+    const menuBtn = document.getElementById('menuBtn');
+    const sideMenu = document.getElementById('sideMenu');
+    if(menuBtn && sideMenu) {
+        menuBtn.addEventListener('click', () => {
+            menuBtn.classList.toggle('active');
+            sideMenu.classList.toggle('show');
+        });
+    }
+</script>

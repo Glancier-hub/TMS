@@ -1,0 +1,28 @@
+{% extends 'orders/base.html' %}
+{% block title %}Chọn Vai Trò{% endblock %}
+
+{% block body %}
+<div style="max-width: 480px; margin: 80px auto; text-align: center; padding: 20px;">
+    <h1 style="font-family: 'Oswald', sans-serif;">HỆ THỐNG TMS & ePOD</h1>
+    <p style="color: var(--ink-soft); margin-bottom: 30px;">Chọn tư cách đăng nhập hệ thống</p>
+    
+    <div style="display: flex; gap: 16px; justify-content: center;">
+        <a href="{% url 'custom_login' 'driver' %}" style="flex: 1; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none;">
+            <h2>🚚Tài Xế</h2>
+            <p style="font-size: 13px; color: var(--ink-soft);">Cập nhật chuyến xe & giao nhận</p>
+        </a>
+        <a href="{% url 'custom_login' 'dispatcher' %}" style="flex: 1; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none;">
+            <h2>🧑‍💻Điều Phối</h2>
+            <p style="font-size: 13px; color: var(--ink-soft);">Quản lý & tạo đơn hàng</p>
+        </a>
+    </div>
+
+    <!-- KHỐI NÚT ĐĂNG KÝ TÀI KHOẢN MỚI -->
+    <div style="margin-top: 32px; padding-top: 24px; border-top: 1px dashed var(--line);">
+        <p style="font-size: 13px; color: var(--ink-soft); margin-bottom: 12px;">Bạn chưa có tài khoản trên hệ thống?</p>
+        <a href="{% url 'register' %}" style="display: inline-block; padding: 10px 20px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; border-radius: var(--radius); text-decoration: none;">
+            Đăng ký tài khoản mới
+        </a>
+    </div>
+</div>
+{% endblock %}
